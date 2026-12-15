@@ -1,0 +1,15 @@
+[
+  {
+    "id": "account-default",
+    "name": "Tài khoản chính",
+    "broker": "",
+    "type": "live",
+    "currency": "USD",
+    "balance": 10000,
+    "riskPercent": 1,
+    "color": "#b7f34a",
+    "archived": false,
+    "createdAt": "2026-12-15T10:54:04.984Z",
+    "updatedAt": "2026-12-15T10:54:04.984Z"
+  }
+]

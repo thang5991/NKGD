@@ -1,0 +1,92 @@
+[
+  {
+    "id": "img-blog-1787132976059-5n7ua",
+    "ownerType": "blog",
+    "ownerId": "blog-demo-2",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T09:49:36.059Z",
+    "url": "/api/images/img-blog-1787132976059-5n7ua"
+  },
+  {
+    "id": "img-blog-1787132987163-2apkw",
+    "ownerType": "blog",
+    "ownerId": "blog-demo-2",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T09:49:47.163Z",
+    "url": "/api/images/img-blog-1787132987163-2apkw"
+  },
+  {
+    "id": "img-blog-1787133805088-46ekq",
+    "ownerType": "blog",
+    "ownerId": "blog-demo-2",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T10:03:25.088Z",
+    "url": "/api/images/img-blog-1787133805088-46ekq"
+  },
+  {
+    "id": "img-blog-1787133956871-5gbe9",
+    "ownerType": "blog",
+    "ownerId": "blog-temp",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T10:05:56.872Z",
+    "url": "/api/images/img-blog-1787133956871-5gbe9"
+  },
+  {
+    "id": "img-blog-1787133967581-o8o35",
+    "ownerType": "blog",
+    "ownerId": "blog-temp",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T10:06:07.581Z",
+    "url": "/api/images/img-blog-1787133967581-o8o35"
+  },
+  {
+    "id": "img-blog-1787134449644-43f1u",
+    "ownerType": "blog",
+    "ownerId": "blog-temp",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T10:14:09.644Z",
+    "url": "/api/images/img-blog-1787134449644-43f1u"
+  },
+  {
+    "id": "img-blog-1787134460117-vm5ns",
+    "ownerType": "blog",
+    "ownerId": "blog-temp",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T10:14:20.117Z",
+    "url": "/api/images/img-blog-1787134460117-vm5ns"
+  },
+  {
+    "id": "img-blog-1787134483827-o3bjd",
+    "ownerType": "blog",
+    "ownerId": "blog-temp",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T10:14:43.827Z",
+    "url": "/api/images/img-blog-1787134483827-o3bjd"
+  },
+  {
+    "id": "img-blog-1787134517033-j5cna",
+    "ownerType": "blog",
+    "ownerId": "blog-temp",
+    "name": "Screenshot 2026-07-29 at 21.49.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T10:15:17.033Z",
+    "url": "/api/images/img-blog-1787134517033-j5cna"
+  },
+  {
+    "id": "img-1787153211604-hf3ek",
+    "ownerType": "trade",
+    "ownerId": "trade-1787153166755-5zf4o",
+    "name": "Screenshot 2023-02-28 at 23.56.59.png",
+    "mimeType": "image/jpeg",
+    "createdAt": "2026-08-19T15:26:51.571Z",
+    "url": "/api/images/img-1787153211604-hf3ek"
+  }
+]
