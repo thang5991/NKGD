@@ -5,7 +5,7 @@ import { getSettings, saveSettings } from '../db/settingsRepository';
 import { dbGetAll, dbClear, STORES } from '../db/indexedDb';
 import { ImageRecord } from '../types/trade';
 import { BackupPayload } from '../types/database';
-import { blobToDataUrl, dataUrlToBlob, saveImage } from '../db/imageRepository';
+import { blobToDataUrl, dataUrlToBlob, getImageById, saveImage } from '../db/imageRepository';
 import { getAllAccounts, saveAccount } from '../db/accountRepository';
 
 export async function exportBackup(): Promise<void> {
@@ -18,7 +18,11 @@ export async function exportBackup(): Promise<void> {
 
   const imagesExport: BackupPayload['images'] = [];
   for (const img of rawImages) {
-    const dataUrl = img.dataUrl || (img.blob ? await blobToDataUrl(img.blob) : '');
+    let dataUrl = img.dataUrl || (img.blob ? await blobToDataUrl(img.blob) : '');
+    if (!dataUrl && img.id) {
+      const loaded = await getImageById(img.id);
+      dataUrl = loaded?.dataUrl || '';
+    }
     if (dataUrl) {
       imagesExport.push({
         id: img.id,

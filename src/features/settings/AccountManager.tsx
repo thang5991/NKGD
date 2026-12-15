@@ -9,7 +9,14 @@ import { TradingAccount, TradingAccountInput, TradingAccountType } from '../../t
 const COLORS = ['#b7f34a', '#60a5fa', '#a78bfa', '#fb923c', '#f472b6', '#2dd4bf'];
 
 const emptyForm = (): TradingAccountInput => ({
-  name: '', broker: '', type: 'live', currency: 'USD', balance: 10000, riskPercent: 1, color: COLORS[0],
+  name: '',
+  broker: '',
+  type: 'live',
+  currency: 'USD',
+  balance: 10000,
+  riskPercent: 1,
+  color: COLORS[0],
+  propRules: { profitTargetPercent: 8, maxDailyLossPercent: 5, maxTotalDrawdownPercent: 10 },
 });
 
 export const AccountManager: React.FC = () => {
@@ -30,6 +37,7 @@ export const AccountManager: React.FC = () => {
     setForm(account ? {
       name: account.name, broker: account.broker, type: account.type, currency: account.currency,
       balance: account.balance, riskPercent: account.riskPercent, color: account.color,
+      propRules: account.propRules || { profitTargetPercent: 8, maxDailyLossPercent: 5, maxTotalDrawdownPercent: 10 },
     } : emptyForm());
   };
 
@@ -120,6 +128,64 @@ export const AccountManager: React.FC = () => {
             <AccountField label="Số dư"><input required type="number" min="0" step="any" value={form.balance} onChange={(e) => setForm({ ...form, balance: Number(e.target.value) })} className="account-input" /></AccountField>
             <AccountField label="Rủi ro mặc định (%)"><input required type="number" min="0.01" step="0.01" value={form.riskPercent} onChange={(e) => setForm({ ...form, riskPercent: Number(e.target.value) })} className="account-input" /></AccountField>
           </div>
+          {form.type === 'prop' && (
+            <div className="rounded-xl border border-accent-border bg-accent-soft/10 p-3 space-y-2.5">
+              <div className="text-[11px] font-bold text-accent">Quy tắc Prop Firm Challenge</div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <AccountField label="Mục tiêu Lợi nhuận (%)">
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={form.propRules?.profitTargetPercent ?? 8}
+                    onChange={(e) => setForm({
+                      ...form,
+                      propRules: {
+                        profitTargetPercent: Number(e.target.value),
+                        maxDailyLossPercent: form.propRules?.maxDailyLossPercent ?? 5,
+                        maxTotalDrawdownPercent: form.propRules?.maxTotalDrawdownPercent ?? 10,
+                      },
+                    })}
+                    className="account-input"
+                  />
+                </AccountField>
+                <AccountField label="Max Daily Loss (%)">
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={form.propRules?.maxDailyLossPercent ?? 5}
+                    onChange={(e) => setForm({
+                      ...form,
+                      propRules: {
+                        profitTargetPercent: form.propRules?.profitTargetPercent ?? 8,
+                        maxDailyLossPercent: Number(e.target.value),
+                        maxTotalDrawdownPercent: form.propRules?.maxTotalDrawdownPercent ?? 10,
+                      },
+                    })}
+                    className="account-input"
+                  />
+                </AccountField>
+                <AccountField label="Max Total Drawdown (%)">
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={form.propRules?.maxTotalDrawdownPercent ?? 10}
+                    onChange={(e) => setForm({
+                      ...form,
+                      propRules: {
+                        profitTargetPercent: form.propRules?.profitTargetPercent ?? 8,
+                        maxDailyLossPercent: form.propRules?.maxDailyLossPercent ?? 5,
+                        maxTotalDrawdownPercent: Number(e.target.value),
+                      },
+                    })}
+                    className="account-input"
+                  />
+                </AccountField>
+              </div>
+            </div>
+          )}
           <div><label className="mb-1.5 block text-[11px] font-semibold text-muted">Màu nhận diện</label><div className="flex gap-2">{COLORS.map((color) => <button key={color} type="button" onClick={() => setForm({ ...form, color })} className={`h-7 w-7 rounded-full border-2 ${form.color === color ? 'border-text' : 'border-transparent'}`} style={{ backgroundColor: color }} />)}</div></div>
           <div className="flex justify-end gap-2 border-t border-line pt-4"><button type="button" onClick={() => setEditing(null)} className="rounded-lg px-4 py-2 text-xs text-muted hover:bg-surface-2">Hủy</button><button disabled={saving} className="rounded-lg bg-accent px-5 py-2 text-xs font-bold text-bg disabled:opacity-50">{saving ? 'Đang lưu...' : 'Lưu tài khoản'}</button></div>
         </form>

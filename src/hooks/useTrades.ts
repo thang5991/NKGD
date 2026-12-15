@@ -164,6 +164,10 @@ function useTradesStore() {
   };
 
   const removeTrade = async (id: string): Promise<void> => {
+    const target = allTrades.find((t) => t.id === id);
+    if (target?.imageRefs?.length) {
+      await Promise.allSettled(target.imageRefs.map((imgId) => deleteImage(imgId)));
+    }
     await deleteTrade(id);
     await refreshTrades();
   };

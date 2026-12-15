@@ -36,8 +36,13 @@ const server = http.createServer((req, res) => {
   }
 
   // Serve static files from dist
-  let filePath = path.join(DIST_DIR, req.url === '/' ? 'index.html' : req.url.split('?')[0]);
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  const reqPath = req.url === '/' ? 'index.html' : req.url.split('?')[0].replace(/^\/+/, '');
+  let filePath = path.resolve(DIST_DIR, reqPath);
+  if (
+    !filePath.startsWith(DIST_DIR + path.sep) ||
+    !fs.existsSync(filePath) ||
+    fs.statSync(filePath).isDirectory()
+  ) {
     filePath = path.join(DIST_DIR, 'index.html');
   }
 

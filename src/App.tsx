@@ -1,30 +1,36 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { ToastProvider, useToast } from './hooks/useToast';
 import { ToastContainer } from './components/common/Toast';
 import { Sidebar, ActiveView } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
-import { DashboardPage } from './features/dashboard/DashboardPage';
-import { CalendarPage } from './features/calendar/CalendarPage';
-import { EconomicCalendarPage } from './features/economic/EconomicCalendarPage';
-import { TradesPage } from './features/trades/TradesPage';
-import { CalculatorPage } from './features/calculator/CalculatorPage';
-import { BlogPage } from './features/blog/BlogPage';
-import { SettingsPage } from './features/settings/SettingsPage';
 import { PairModal } from './features/pairs/PairModal';
 import { Modal } from './components/common/Modal';
 import { TradeForm } from './features/trades/TradeForm';
 import { TradeDetailModal } from './features/trades/TradeDetailModal';
-import { useTrades } from './hooks/useTrades';
-import { useBlog } from './hooks/useBlog';
-import { usePairs } from './hooks/usePairs';
-import { TradesProvider } from './hooks/useTrades';
-import { BlogProvider } from './hooks/useBlog';
-import { PairsProvider } from './hooks/usePairs';
+import { CommandPalette } from './components/common/CommandPalette';
+import { useTrades, TradesProvider } from './hooks/useTrades';
+import { useBlog, BlogProvider } from './hooks/useBlog';
+import { usePairs, PairsProvider } from './hooks/usePairs';
 import { Trade, TradeFormData } from './types/trade';
 import { seedDemoData } from './utils/demoData';
 import { AccountsProvider, useAccounts } from './hooks/useAccounts';
 import { AuthProvider } from './hooks/useAuth';
+import { PlaybookProvider } from './hooks/usePlaybook';
 import { MarketTicker } from './components/layout/MarketTicker';
+
+const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const CalendarPage = lazy(() => import('./features/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })));
+const EconomicCalendarPage = lazy(() => import('./features/economic/EconomicCalendarPage').then((m) => ({ default: m.EconomicCalendarPage })));
+const TradesPage = lazy(() => import('./features/trades/TradesPage').then((m) => ({ default: m.TradesPage })));
+const CalculatorPage = lazy(() => import('./features/calculator/CalculatorPage').then((m) => ({ default: m.CalculatorPage })));
+const BlogPage = lazy(() => import('./features/blog/BlogPage').then((m) => ({ default: m.BlogPage })));
+const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+
+const ViewFallback = () => (
+  <div className="flex items-center justify-center h-64 text-xs text-muted">
+    Đang tải giao diện...
+  </div>
+);
 
 export const MainLayout: React.FC = () => {
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
@@ -133,43 +139,45 @@ export const MainLayout: React.FC = () => {
 
         {/* Views */}
         <div className="flex-1">
-          {activeView === 'dashboard' && (
-            <DashboardPage
-              onNavigateToTrades={() => setActiveView('trades')}
-              onOpenAddModal={() => handleOpenAddTrade()}
-              onSelectTrade={(trade) => setSelectedTradeForDetail(trade)}
-              onSeedDemo={handleSeedDemo}
-            />
-          )}
+          <Suspense fallback={<ViewFallback />}>
+            {activeView === 'dashboard' && (
+              <DashboardPage
+                onNavigateToTrades={() => setActiveView('trades')}
+                onOpenAddModal={() => handleOpenAddTrade()}
+                onSelectTrade={(trade) => setSelectedTradeForDetail(trade)}
+                onSeedDemo={handleSeedDemo}
+              />
+            )}
 
-          {activeView === 'calendar' && (
-            <CalendarPage
-              onSelectTrade={(trade) => setSelectedTradeForDetail(trade)}
-            />
-          )}
+            {activeView === 'calendar' && (
+              <CalendarPage
+                onSelectTrade={(trade) => setSelectedTradeForDetail(trade)}
+              />
+            )}
 
-          {activeView === 'economic' && <EconomicCalendarPage />}
+            {activeView === 'economic' && <EconomicCalendarPage />}
 
-          {activeView === 'trades' && (
-            <TradesPage
-              onOpenAddModal={() => handleOpenAddTrade()}
-              onOpenEditModal={(trade) => setEditingTrade(trade)}
-              onSelectTradeForDetail={(trade) => setSelectedTradeForDetail(trade)}
-            />
-          )}
+            {activeView === 'trades' && (
+              <TradesPage
+                onOpenAddModal={() => handleOpenAddTrade()}
+                onOpenEditModal={(trade) => setEditingTrade(trade)}
+                onSelectTradeForDetail={(trade) => setSelectedTradeForDetail(trade)}
+              />
+            )}
 
-          {activeView === 'calculator' && (
-            <CalculatorPage
-              onOpenPairModal={() => setIsPairModalOpen(true)}
-              onUseCalculatedLot={handleUseCalculatedLot}
-            />
-          )}
+            {activeView === 'calculator' && (
+              <CalculatorPage
+                onOpenPairModal={() => setIsPairModalOpen(true)}
+                onUseCalculatedLot={handleUseCalculatedLot}
+              />
+            )}
 
-          {activeView === 'blog' && <BlogPage />}
+            {activeView === 'blog' && <BlogPage />}
 
-          {activeView === 'settings' && (
-            <SettingsPage onRefreshAll={handleRefreshAll} />
-          )}
+            {activeView === 'settings' && (
+              <SettingsPage onRefreshAll={handleRefreshAll} />
+            )}
+          </Suspense>
         </div>
       </main>
 
@@ -234,6 +242,13 @@ export const MainLayout: React.FC = () => {
         onClose={() => setIsPairModalOpen(false)}
       />
 
+      {/* Global Ctrl+K Command Palette */}
+      <CommandPalette
+        onNavigate={(view) => setActiveView(view)}
+        onOpenAddTrade={() => handleOpenAddTrade()}
+        onSelectTrade={(trade) => setSelectedTradeForDetail(trade)}
+      />
+
       {/* Global Toast Container */}
       <ToastContainer />
     </div>
@@ -248,7 +263,9 @@ export const App: React.FC = () => {
           <TradesProvider>
             <BlogProvider>
               <PairsProvider>
-                <MainLayout />
+                <PlaybookProvider>
+                  <MainLayout />
+                </PlaybookProvider>
               </PairsProvider>
             </BlogProvider>
           </TradesProvider>

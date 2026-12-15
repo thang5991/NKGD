@@ -5,6 +5,8 @@ export const STORES = {
   customPairs: 'customPairs',
   settings: 'settings',
   accounts: 'accounts',
+  setups: 'setups',
+  cashflows: 'cashflows',
 } as const;
 
 export type StoreName = (typeof STORES)[keyof typeof STORES];

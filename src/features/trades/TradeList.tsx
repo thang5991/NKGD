@@ -8,8 +8,13 @@ import {
   Edit2,
   Trash2,
   Image as ImageIcon,
+  Download,
+  Tag,
 } from 'lucide-react';
 import { classifyTradeResult } from '../../utils/calculator';
+import { saveTrade } from '../../db/tradeRepository';
+import { useTrades } from '../../hooks/useTrades';
+import { useToast } from '../../hooks/useToast';
 
 interface TradeListProps {
   trades: Trade[];
@@ -24,11 +29,15 @@ export const TradeList: React.FC<TradeListProps> = ({
   onEditTrade,
   onDeleteTrade,
 }) => {
+  const { refreshTrades } = useTrades();
+  const { showToast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterSide, setFilterSide] = useState<string>('all');
   const [filterResult, setFilterResult] = useState<string>('all');
   const [filterMarket, setFilterMarket] = useState<string>('all');
   const [filterTimeframe, setFilterTimeframe] = useState<string>('all');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkSetup, setBulkSetup] = useState('');
 
   const filteredTrades = useMemo(() => {
     return trades.filter((t) => {
@@ -52,6 +61,60 @@ export const TradeList: React.FC<TradeListProps> = ({
       return matchSearch && matchSide && matchResult && matchMarket && matchTimeframe;
     });
   }, [trades, searchTerm, filterSide, filterResult, filterMarket, filterTimeframe]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  };
+
+  const allSelected = filteredTrades.length > 0 && filteredTrades.every((t) => selectedIds.includes(t.id));
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredTrades.map((t) => t.id));
+    }
+  };
+
+  const exportCsv = (list: Trade[]) => {
+    const headers = ['Date', 'Symbol', 'Timeframe', 'Side', 'Setup', 'Emotion', 'Entry', 'SL', 'TP', 'Exit', 'Lot', 'Fee', 'PnL', 'RMultiple'];
+    const escape = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = list.map((t) =>
+      [t.date, t.symbol, t.timeframe || '', t.side, t.setup, t.emotion, t.entry, t.stopLoss ?? '', t.takeProfit ?? '', t.exit, t.lot, t.fee, t.pnl, t.rMultiple]
+        .map(escape)
+        .join(',')
+    );
+    const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nkgd-trades-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Đã xuất ${list.length} giao dịch ra CSV`, 'success');
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0) return;
+    if (!confirm(`Xóa ${selectedIds.length} giao dịch đã chọn?`)) return;
+    for (const id of selectedIds) {
+      await onDeleteTrade(id);
+    }
+    setSelectedIds([]);
+    showToast(`Đã xóa ${selectedIds.length} giao dịch`, 'info');
+  };
+
+  const handleBulkApplySetup = async () => {
+    const nextSetup = bulkSetup.trim();
+    if (!nextSetup || selectedIds.length === 0) return;
+    const targets = trades.filter((t) => selectedIds.includes(t.id));
+    await Promise.all(targets.map((t) => saveTrade({ ...t, setup: nextSetup, updatedAt: new Date().toISOString() })));
+    await refreshTrades();
+    setBulkSetup('');
+    setSelectedIds([]);
+    showToast(`Đã cập nhật Setup cho ${targets.length} giao dịch`, 'success');
+  };
 
   return (
     <div className="space-y-4">
@@ -133,6 +196,55 @@ export const TradeList: React.FC<TradeListProps> = ({
             <option value="Other">Khác</option>
           </select>
         </div>
+      </div>
+
+      {/* Bulk Action & CSV Export Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-surface border border-line rounded-xl px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted">
+            Hiển thị <strong className="text-text">{filteredTrades.length}</strong> lệnh
+            {selectedIds.length > 0 && <> · Đã chọn <strong className="text-accent">{selectedIds.length}</strong></>}
+          </span>
+          {selectedIds.length > 0 && (
+            <>
+              <div className="flex items-center gap-1">
+                <input
+                  value={bulkSetup}
+                  onChange={(e) => setBulkSetup(e.target.value)}
+                  placeholder="Gắn Setup hàng loạt..."
+                  className="bg-bg-soft border border-line rounded-lg px-2.5 py-1 text-[11px] text-text outline-none w-40"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleBulkApplySetup()}
+                  disabled={!bulkSetup.trim()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-surface-2 border border-line px-2.5 py-1 text-[11px] font-semibold text-text hover:border-accent disabled:opacity-40"
+                >
+                  <Tag className="w-3 h-3 text-accent" />
+                  Áp dụng
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleBulkDelete()}
+                className="inline-flex items-center gap-1 rounded-lg bg-loss-soft border border-loss/30 px-2.5 py-1 text-[11px] font-semibold text-loss hover:bg-loss/20"
+              >
+                <Trash2 className="w-3 h-3" />
+                Xóa ({selectedIds.length})
+              </button>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => exportCsv(selectedIds.length > 0 ? filteredTrades.filter((t) => selectedIds.includes(t.id)) : filteredTrades)}
+          disabled={filteredTrades.length === 0}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-bg-soft px-3 py-1.5 text-[11px] font-semibold text-text hover:border-accent disabled:opacity-40"
+        >
+          <Download className="w-3.5 h-3.5 text-accent" />
+          <span>{selectedIds.length > 0 ? `Xuất CSV (${selectedIds.length})` : 'Xuất CSV'}</span>
+        </button>
       </div>
 
       {/* Table Container */}
@@ -232,6 +344,15 @@ export const TradeList: React.FC<TradeListProps> = ({
           <table className="w-full text-left border-collapse min-w-[850px]">
             <thead>
               <tr className="border-b border-line bg-bg-soft text-[10px] uppercase tracking-wider text-muted font-bold">
+                <th className="py-3 px-3 w-8">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleSelectAll}
+                    aria-label="Chọn tất cả"
+                    className="rounded border-line accent-accent"
+                  />
+                </th>
                 <th className="py-3 px-4">Thời gian</th>
                 <th className="py-3 px-4">Cặp</th>
                 <th className="py-3 px-4">TF</th>
@@ -250,7 +371,7 @@ export const TradeList: React.FC<TradeListProps> = ({
             <tbody className="divide-y divide-line text-xs">
               {filteredTrades.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-8 text-center text-muted">
+                  <td colSpan={13} className="py-8 text-center text-muted">
                     Không tìm thấy giao dịch nào phù hợp với bộ lọc.
                   </td>
                 </tr>
@@ -266,6 +387,15 @@ export const TradeList: React.FC<TradeListProps> = ({
                       onClick={() => onSelectTrade(trade)}
                       className="hover:bg-surface-2/70 cursor-pointer transition-colors group"
                     >
+                      <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(trade.id)}
+                          onChange={() => toggleSelect(trade.id)}
+                          aria-label={`Chọn ${trade.symbol}`}
+                          className="rounded border-line accent-accent"
+                        />
+                      </td>
                       <td className="py-3 px-4 text-muted font-mono text-[11px]">
                         {formatDateTime(trade.date)}
                       </td>

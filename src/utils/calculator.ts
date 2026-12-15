@@ -9,12 +9,21 @@ export interface PipMeta {
   quote: string;
 }
 
+function inferSymbolType(symbol: string, assetType?: string): PipMeta['type'] {
+  if (symbol.startsWith('XAU')) return 'xau';
+  if (symbol.startsWith('BTC')) return 'btc';
+  if (symbol.startsWith('ETH') || assetType === 'crypto') return 'crypto';
+  if (assetType === 'forex') return 'forex';
+  return 'custom';
+}
+
 export function getPipMeta(symbol: string, customPipSize?: number, customContractSize?: number): PipMeta {
   const s = (symbol || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const builtin = BUILTIN_FOREX_PAIRS.find((p) => p.symbol === s);
 
   if (customPipSize && customContractSize) {
     return {
-      type: 'custom',
+      type: inferSymbolType(s, builtin?.assetType),
       pipSize: customPipSize,
       contractSize: customContractSize,
       base: s.slice(0, 3) || s,
@@ -22,12 +31,11 @@ export function getPipMeta(symbol: string, customPipSize?: number, customContrac
     };
   }
 
-  const builtin = BUILTIN_FOREX_PAIRS.find((p) => p.symbol === s);
   if (builtin) {
     const base = s.slice(0, 3);
     const quote = s.slice(3, 6);
     return {
-      type: 'forex',
+      type: inferSymbolType(s, builtin.assetType),
       pipSize: builtin.pipSize,
       contractSize: builtin.contractSize,
       base,
@@ -207,6 +215,7 @@ export interface PositionSizeInput {
 export interface PositionSizeOutput {
   riskMoney: number;
   stopLossPips: number;
+  stopLossPriceDistance: number;
   pipValuePerLotUSD: number;
   lot: number;
   units: number;
@@ -225,33 +234,37 @@ export function calculatePositionSize(input: PositionSizeInput): PositionSizeOut
 
   const meta = getPipMeta(input.symbol, input.customPipSize, input.customContractSize);
 
-  // Derive SL pips if entry & stopLoss are provided and SL pips is not directly specified
+  // Derive SL pips if entry & stopLoss are provided
+  const rawPriceDistance = entry > 0 && stopLoss > 0 ? Math.abs(entry - stopLoss) : 0;
   let stopLossPips = Number(input.stopLossPips) || 0;
-  if (stopLossPips <= 0 && entry > 0 && stopLoss > 0) {
-    stopLossPips = Number((Math.abs(entry - stopLoss) / meta.pipSize).toFixed(2));
+  if (rawPriceDistance > 0) {
+    stopLossPips = rawPriceDistance / meta.pipSize;
   }
+  const stopLossPriceDistance = rawPriceDistance > 0 ? rawPriceDistance : stopLossPips * meta.pipSize;
 
   const riskMoney = balance * (riskPercent / 100);
 
   // Conversion rate to Account Currency (assumed USD default)
-  const isUSDQuote = meta.quote === 'USD' || meta.quote === 'USDT';
-  const isUSDBase = meta.base === 'USD';
-  const needsConversion = !isUSDQuote;
+  const accountCurrency = (input.accountCurrency || 'USD').toUpperCase().trim();
+  const normalizedAccountCurrency = accountCurrency === 'USDT' ? 'USD' : accountCurrency;
+  const quoteCurrency = meta.quote === 'USDT' ? 'USD' : meta.quote;
+  const needsConversion = quoteCurrency !== normalizedAccountCurrency;
+  const isUSDBase = meta.base === 'USD' && normalizedAccountCurrency === 'USD';
 
-  let quoteToUSD = 0;
-  if (isUSDQuote) {
-    quoteToUSD = 1;
+  let quoteToAccount = 0;
+  if (!needsConversion) {
+    quoteToAccount = 1;
   } else if (input.conversionRate && input.conversionRate > 0) {
-    quoteToUSD = input.conversionRate;
+    quoteToAccount = input.conversionRate;
   } else if (isUSDBase && entry > 0) {
     // e.g. USDJPY: 1 JPY = 1 / USDJPY USD
-    quoteToUSD = 1 / entry;
+    quoteToAccount = 1 / entry;
   }
-  const conversionMissing = quoteToUSD <= 0;
+  const conversionMissing = quoteToAccount <= 0;
 
   // Pip Value per Standard Lot in Quote Currency = pipSize * contractSize
   const pipValueQuote = meta.pipSize * meta.contractSize;
-  const pipValuePerLotUSD = pipValueQuote * quoteToUSD;
+  const pipValuePerLotUSD = pipValueQuote * quoteToAccount;
 
   // Lot = Risk Money / (SL Pips * Pip Value per Lot)
   let lot = 0;
@@ -264,13 +277,14 @@ export function calculatePositionSize(input: PositionSizeInput): PositionSizeOut
   return {
     riskMoney: Number(riskMoney.toFixed(2)),
     stopLossPips: Number(stopLossPips.toFixed(2)),
+    stopLossPriceDistance: Number(stopLossPriceDistance.toFixed(4)),
     pipValuePerLotUSD: Number(pipValuePerLotUSD.toFixed(2)),
     lot: Number(lot.toFixed(2)),
     units: Math.round(units),
     meta,
     needsConversion,
-    conversionLabel: `1 ${meta.quote} = ? USD`,
-    conversionRate: quoteToUSD,
+    conversionLabel: `1 ${meta.quote} = ? ${normalizedAccountCurrency}`,
+    conversionRate: quoteToAccount,
     conversionMissing,
   };
 }

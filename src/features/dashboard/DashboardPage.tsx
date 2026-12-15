@@ -1,15 +1,27 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { useTrades } from '../../hooks/useTrades';
 import { StatCard } from '../../components/common/StatCard';
 import { EquityCurve } from './EquityCurve';
 import { QuickStats } from './QuickStats';
 import { RecentTrades } from './RecentTrades';
 import { DisciplineAnalytics } from './DisciplineAnalytics';
+import { TimeframeAnalytics } from './TimeframeAnalytics';
+import { TodayFocusBar } from './TodayFocusBar';
+import { PropChallengeTracker } from './PropChallengeTracker';
+import { DrawdownAndStreaks } from './DrawdownAndStreaks';
+import { SetupEmotionAnalytics } from './SetupEmotionAnalytics';
+import { SessionWeekdayAnalytics } from './SessionWeekdayAnalytics';
+import { SymbolSideAnalytics } from './SymbolSideAnalytics';
 import { formatMoney, formatPercent, formatR } from '../../utils/formatters';
-import { DollarSign, Percent, TrendingUp, Target, PlusCircle, Sparkles } from 'lucide-react';
+import {
+  computeTradeStats,
+  DashboardPeriod,
+  filterTradesByPeriod,
+  getPreviousPeriodTrades,
+} from '../../utils/dashboardAnalytics';
+import { DollarSign, Percent, TrendingUp, Target, PlusCircle, Sparkles, CalendarRange } from 'lucide-react';
 import { Trade } from '../../types/trade';
 import { useAccounts } from '../../hooks/useAccounts';
-import { TimeframeAnalytics } from './TimeframeAnalytics';
 
 interface DashboardPageProps {
   onNavigateToTrades: () => void;
@@ -18,14 +30,29 @@ interface DashboardPageProps {
   onSeedDemo: () => void;
 }
 
+const PERIOD_OPTIONS: { id: DashboardPeriod; label: string }[] = [
+  { id: '7d', label: '7 ngày' },
+  { id: '30d', label: '30 ngày' },
+  { id: 'month', label: 'Tháng này' },
+  { id: 'quarter', label: 'Quý này' },
+  { id: 'all', label: 'Tất cả' },
+];
+
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   onNavigateToTrades,
   onOpenAddModal,
   onSelectTrade,
   onSeedDemo,
 }) => {
-  const { trades, stats, loading } = useTrades();
+  const { trades, loading } = useTrades();
   const { activeAccount } = useAccounts();
+  const [period, setPeriod] = useState<DashboardPeriod>('all');
+
+  const filteredTrades = useMemo(() => filterTradesByPeriod(trades, period), [trades, period]);
+  const prevTrades = useMemo(() => getPreviousPeriodTrades(trades, period), [trades, period]);
+
+  const stats = useMemo(() => computeTradeStats(filteredTrades), [filteredTrades]);
+  const prevStats = useMemo(() => computeTradeStats(prevTrades), [prevTrades]);
 
   if (loading) {
     return (
@@ -35,14 +62,59 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     );
   }
 
+  const pnlDelta = period !== 'all' && prevStats.totalTrades > 0
+    ? stats.totalPnl - prevStats.totalPnl
+    : null;
+  const winRateDelta = period !== 'all' && prevStats.totalTrades > 0
+    ? Number((stats.winRate - prevStats.winRate).toFixed(1))
+    : null;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Today Focus & High-Impact News */}
+      <TodayFocusBar trades={trades} />
+
+      {/* Prop Firm Challenge Tracker (only for Prop accounts) */}
+      <PropChallengeTracker trades={trades} />
+
+      {/* Period Filter Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 bg-surface border border-line rounded-xl px-3.5 py-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold text-text">
+          <CalendarRange className="w-4 h-4 text-accent" />
+          <span>Phạm vi thống kê:</span>
+          <span className="text-muted font-normal">
+            {filteredTrades.length} / {trades.length} lệnh
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          {PERIOD_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setPeriod(opt.id)}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                period === opt.id
+                  ? 'bg-accent text-bg'
+                  : 'bg-bg-soft text-muted hover:text-text border border-line/60'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Top KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard
           label="Tổng P&L"
           value={formatMoney(stats.totalPnl, true, activeAccount?.currency)}
-          subValue={`${stats.totalTrades} giao dịch đã đóng`}
+          subValue={
+            pnlDelta !== null
+              ? `${stats.totalTrades} lệnh · ${pnlDelta >= 0 ? '+' : ''}${formatMoney(pnlDelta, true, activeAccount?.currency)} vs kỳ trước`
+              : `${stats.totalTrades} giao dịch đã đóng`
+          }
           trend={stats.totalPnl > 0 ? 'profit' : stats.totalPnl < 0 ? 'loss' : 'neutral'}
           icon={<DollarSign className="w-4 h-4 text-accent" />}
         />
@@ -50,7 +122,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         <StatCard
           label="Win Rate"
           value={formatPercent(stats.winRate)}
-          subValue={`${stats.wins} Thắng / ${stats.losses} Thua / ${stats.be} Hòa`}
+          subValue={
+            winRateDelta !== null
+              ? `${stats.wins}W/${stats.losses}L/${stats.be}BE · ${winRateDelta >= 0 ? '+' : ''}${winRateDelta}% vs kỳ trước`
+              : `${stats.wins} Thắng / ${stats.losses} Thua / ${stats.be} Hòa`
+          }
           trend={stats.winRate >= 50 ? 'profit' : stats.winRate > 0 ? 'loss' : 'neutral'}
           icon={<Percent className="w-4 h-4 text-accent" />}
         />
@@ -81,7 +157,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
               <p className="text-[11px] text-muted">Lợi nhuận tích lũy theo dòng thời gian</p>
             </div>
           </div>
-          <EquityCurve trades={trades} />
+          <EquityCurve trades={filteredTrades} />
         </div>
 
         <div className="lg:col-span-1">
@@ -89,14 +165,26 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </div>
       </div>
 
-      <TimeframeAnalytics trades={trades} />
+      {/* Drawdown, Streaks & Expectancy */}
+      <DrawdownAndStreaks trades={filteredTrades} />
 
-      <DisciplineAnalytics trades={trades} />
+      {/* Setup & Emotion Analytics */}
+      <SetupEmotionAnalytics trades={filteredTrades} />
+
+      {/* Session & Day-of-Week Analytics */}
+      <SessionWeekdayAnalytics trades={filteredTrades} />
+
+      {/* Symbol & Long/Short Analytics */}
+      <SymbolSideAnalytics trades={filteredTrades} />
+
+      {/* Timeframe & Discipline Analytics */}
+      <TimeframeAnalytics trades={filteredTrades} />
+      <DisciplineAnalytics trades={filteredTrades} />
 
       {/* Recent Trades Section */}
       <div>
         <RecentTrades
-          trades={trades}
+          trades={filteredTrades}
           onViewAll={onNavigateToTrades}
           onSelectTrade={onSelectTrade}
         />

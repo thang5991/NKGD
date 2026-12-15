@@ -5,10 +5,11 @@ import { calculateTrade, getPipMeta } from '../../utils/calculator';
 import { formatMoney, formatR } from '../../utils/formatters';
 import { useToast } from '../../hooks/useToast';
 import { useFxRate } from '../../hooks/useFxRate';
-import { Plus, X, Image as ImageIcon, Sparkles, Layers, RefreshCw, ShieldCheck, ShieldAlert, Check } from 'lucide-react';
+import { Plus, X, Image as ImageIcon, Sparkles, Layers, RefreshCw, ShieldCheck, ShieldAlert, Check, AlertTriangle, CheckSquare } from 'lucide-react';
 import { DateTimePicker } from '../../components/common/DateTimePicker';
 import { calculateComplianceScore, complianceGrade, COMPLIANCE_RULES } from '../../utils/compliance';
 import { useAccounts } from '../../hooks/useAccounts';
+import { usePlaybook } from '../../hooks/usePlaybook';
 
 interface TradeFormProps {
   initialTrade?: Partial<Trade> | Trade | null;
@@ -29,6 +30,7 @@ export const TradeForm: React.FC<TradeFormProps> = ({
 }) => {
   const { showToast } = useToast();
   const { activeAccount } = useAccounts();
+  const { setups } = usePlaybook();
 
   const [date, setDate] = useState(() => {
     if (initialTrade?.date) return initialTrade.date;
@@ -75,14 +77,19 @@ export const TradeForm: React.FC<TradeFormProps> = ({
     }
   }, [initialTrade, loadImages]);
 
+  const selectedPair = React.useMemo(
+    () => pairOptions.find((p) => p.symbol === symbol.toUpperCase().trim()),
+    [pairOptions, symbol]
+  );
+
   // Sync units when lot changes
   useEffect(() => {
-    const meta = getPipMeta(symbol);
+    const meta = getPipMeta(symbol, selectedPair?.pipSize, selectedPair?.contractSize);
     const numLot = Number(lot);
     if (!isNaN(numLot) && numLot > 0) {
       setUnits((numLot * meta.contractSize).toString());
     }
-  }, [lot, symbol]);
+  }, [lot, symbol, selectedPair]);
 
   // Calculate live preview metrics
   const preview = React.useMemo(() => {
@@ -104,10 +111,11 @@ export const TradeForm: React.FC<TradeFormProps> = ({
       units: numUnits,
       fee: numFee,
       symbol,
+      contractSize: selectedPair?.contractSize,
       accountCurrency: fxRate.accountCurrency,
       conversionRate: fxRate.rate,
     });
-  }, [side, entry, exit, stopLoss, takeProfit, lot, units, fee, symbol, fxRate.accountCurrency, fxRate.rate]);
+  }, [side, entry, exit, stopLoss, takeProfit, lot, units, fee, symbol, selectedPair?.contractSize, fxRate.accountCurrency, fxRate.rate]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
@@ -381,14 +389,51 @@ export const TradeForm: React.FC<TradeFormProps> = ({
       {/* Setup & Emotion */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label className="block text-[11px] font-semibold text-muted mb-1">Setup / Chiến lược</label>
+          <div className="flex items-center justify-between mb-1">
+            <label className="block text-[11px] font-semibold text-muted">Setup / Chiến lược</label>
+            {setups.length > 0 && (
+              <select
+                value=""
+                onChange={(e) => { if (e.target.value) setSetup(e.target.value); }}
+                className="bg-surface-2 border border-line rounded px-1.5 py-0.5 text-[10px] text-accent outline-none"
+              >
+                <option value="">Chọn từ Playbook...</option>
+                {setups.map((s) => (
+                  <option key={s.id} value={s.name}>{s.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
           <input
             type="text"
             value={setup}
             onChange={(e) => setSetup(e.target.value)}
+            list="playbook-setup-list"
             placeholder="VD: Breakout, Pullback OTE, Sweep Liquidity, CHoCH..."
             className="w-full bg-bg-soft border border-line focus:border-accent rounded-lg px-3 py-2 text-xs text-text outline-none"
           />
+          {setups.length > 0 && (
+            <datalist id="playbook-setup-list">
+              {setups.map((s) => (
+                <option key={s.id} value={s.name} />
+              ))}
+            </datalist>
+          )}
+          {(() => {
+            const matched = setups.find((s) => s.name.toLowerCase() === setup.trim().toLowerCase());
+            if (!matched || matched.checklist.length === 0) return null;
+            return (
+              <div className="mt-1.5 rounded-lg border border-accent-border bg-accent-soft/10 p-2 space-y-1">
+                <div className="text-[10px] font-semibold text-accent">Checklist Playbook: {matched.name}</div>
+                {matched.checklist.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-1.5 text-[10px] text-muted">
+                    <CheckSquare className="w-3 h-3 text-accent shrink-0" />
+                    <span>{item}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         <div>
@@ -549,6 +594,23 @@ export const TradeForm: React.FC<TradeFormProps> = ({
           </strong>
         </div>
       </div>
+
+      {/* Over-risk Warning */}
+      {activeAccount && activeAccount.balance > 0 && activeAccount.riskPercent > 0 && (() => {
+        const maxAllowedRisk = (activeAccount.balance * activeAccount.riskPercent) / 100;
+        if (preview.riskAmount <= maxAllowedRisk * 1.01) return null;
+        const actualPct = ((preview.riskAmount / activeAccount.balance) * 100).toFixed(2);
+        return (
+          <div className="flex items-center gap-2.5 rounded-xl border border-amber/40 bg-amber/10 px-3.5 py-2.5 text-xs text-amber">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>
+              <strong>Cảnh báo vượt mức rủi ro:</strong> Lệnh này rủi ro{' '}
+              <strong className="font-mono">{formatMoney(preview.riskAmount, false, fxRate.accountCurrency)} ({actualPct}%)</strong>, vượt giới hạn mặc định{' '}
+              <strong className="font-mono">{activeAccount.riskPercent}% ({formatMoney(maxAllowedRisk, false, fxRate.accountCurrency)})</strong> của tài khoản.
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Discipline & compliance review */}
       <section className={`rounded-xl border transition-colors ${

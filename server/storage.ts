@@ -8,10 +8,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../data');
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
+const BACKUPS_DIR = path.resolve(DATA_DIR, 'backups');
 const AUTH_COOKIE = 'nkgd_session';
 const SESSION_TTL = 12 * 60 * 60 * 1000;
 const sessions = new Map<string, number>();
-const DATA_STORES = new Set(['trades', 'blog', 'images', 'customPairs', 'settings', 'accounts']);
+const DATA_STORES = new Set(['trades', 'blog', 'images', 'customPairs', 'settings', 'accounts', 'setups', 'cashflows']);
 
 function configuredPassword(): string {
   return String(process.env.NKGD_APP_PASSWORD || '');
@@ -50,11 +51,18 @@ function createSession(res: ServerResponse): void {
 function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     let body = '';
+    let rejected = false;
     req.on('data', (chunk) => {
+      if (rejected) return;
       body += chunk;
-      if (body.length > 16_384) reject(new Error('Payload quá lớn'));
+      if (body.length > 16_384) {
+        rejected = true;
+        req.destroy();
+        reject(new Error('Payload quá lớn'));
+      }
     });
     req.on('end', () => {
+      if (rejected) return;
       try { resolve(JSON.parse(body || '{}') as Record<string, unknown>); }
       catch { reject(new Error('JSON không hợp lệ')); }
     });
@@ -103,10 +111,43 @@ function writeStore(storeName: string, data: any): boolean {
   const filePath = getFilePath(storeName);
   try {
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+    if (DATA_STORES.has(storeName)) {
+      ensureDailyBackup();
+    }
     return true;
   } catch (err) {
     console.error(`Error writing store ${storeName}:`, err);
     return false;
+  }
+}
+
+function ensureDailyBackup(): void {
+  try {
+    if (!fs.existsSync(BACKUPS_DIR)) {
+      fs.mkdirSync(BACKUPS_DIR, { recursive: true });
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const snapshotPath = path.join(BACKUPS_DIR, `snapshot-${today}.json`);
+    if (fs.existsSync(snapshotPath)) return;
+
+    const snapshot: Record<string, unknown> = {
+      snapshotDate: today,
+      createdAt: new Date().toISOString(),
+    };
+    for (const store of DATA_STORES) {
+      snapshot[store] = readStore(store);
+    }
+    fs.writeFileSync(snapshotPath, JSON.stringify(snapshot, null, 2), 'utf-8');
+
+    const files = fs.readdirSync(BACKUPS_DIR)
+      .filter((name) => /^snapshot-\d{4}-\d{2}-\d{2}\.json$/.test(name))
+      .sort()
+      .reverse();
+    for (const oldFile of files.slice(7)) {
+      fs.unlinkSync(path.join(BACKUPS_DIR, oldFile));
+    }
+  } catch (err) {
+    console.error('Error creating daily backup snapshot:', err);
   }
 }
 
@@ -590,6 +631,15 @@ export function handleApiRequest(req: IncomingMessage, res: ServerResponse): boo
       if (!id) {
         // Clear store
         writeStore(storeName, storeName === 'settings' ? {} : []);
+        if (storeName === 'images' && fs.existsSync(UPLOADS_DIR)) {
+          for (const file of fs.readdirSync(UPLOADS_DIR)) {
+            try {
+              fs.unlinkSync(path.join(UPLOADS_DIR, file));
+            } catch (e) {
+              console.error('Error clearing upload file:', e);
+            }
+          }
+        }
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ success: true }));
         return true;
@@ -679,8 +729,15 @@ export function handleApiRequest(req: IncomingMessage, res: ServerResponse): boo
           return;
         }
 
+        if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(id)) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Invalid image id' }));
+          return;
+        }
+
         // Save image file to uploads folder
-        const base64Data = dataUrl.replace(/^data:image\/\w+;base64,/, '');
+        const base64Data = String(dataUrl).replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, '');
         const buffer = Buffer.from(base64Data, 'base64');
         const filePath = path.join(UPLOADS_DIR, `${id}.jpg`);
         fs.writeFileSync(filePath, buffer);
@@ -714,6 +771,28 @@ export function handleApiRequest(req: IncomingMessage, res: ServerResponse): boo
         res.end(JSON.stringify({ error: String(e) }));
       }
     });
+    return true;
+  }
+
+  // Route: GET /api/backups
+  if (pathname === '/api/backups' && method === 'GET') {
+    try {
+      if (!fs.existsSync(BACKUPS_DIR)) {
+        jsonResponse(res, 200, []);
+        return true;
+      }
+      const files = fs.readdirSync(BACKUPS_DIR)
+        .filter((name) => /^snapshot-\d{4}-\d{2}-\d{2}\.json$/.test(name))
+        .sort()
+        .reverse()
+        .map((name) => {
+          const stat = fs.statSync(path.join(BACKUPS_DIR, name));
+          return { name, size: stat.size, updatedAt: stat.mtime.toISOString() };
+        });
+      jsonResponse(res, 200, files);
+    } catch (e) {
+      jsonResponse(res, 500, { error: String(e) });
+    }
     return true;
   }
 

@@ -4,10 +4,18 @@ import { BlogList } from './BlogList';
 import { BlogEditor } from './BlogEditor';
 import { BlogView } from './BlogView';
 import { BlogPostFormData } from '../../types/blog';
-import { PlusCircle, BookOpen, ArrowLeft } from 'lucide-react';
+import { PlusCircle, BookOpen, ArrowLeft, CalendarCheck } from 'lucide-react';
+import { useTrades } from '../../hooks/useTrades';
+import { useAccounts } from '../../hooks/useAccounts';
+import { computeTradeStats } from '../../utils/dashboardAnalytics';
+import { formatMoney, formatR } from '../../utils/formatters';
+import { useToast } from '../../hooks/useToast';
 
 export const BlogPage: React.FC = () => {
   const { posts, loading, savePostWithImages, removePost, loadPostImages } = useBlog();
+  const { trades } = useTrades();
+  const { activeAccount } = useAccounts();
+  const { showToast } = useToast();
 
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -35,6 +43,49 @@ export const BlogPage: React.FC = () => {
     setIsEditing(true); // Edit mode for new post
     setSelectedPostId(null);
     setShowMobilePane(true);
+  };
+
+  const handleGenerateWeeklyReview = async () => {
+    const now = new Date();
+    const start = new Date(now);
+    start.setDate(start.getDate() - 6);
+    start.setHours(0, 0, 0, 0);
+    const weekTrades = trades.filter((t) => new Date(t.date).getTime() >= start.getTime());
+    const stats = computeTradeStats(weekTrades);
+    const currency = activeAccount?.currency || 'USD';
+    const sorted = [...weekTrades].sort((a, b) => b.pnl - a.pnl);
+    const best = sorted[0];
+    const worst = sorted[sorted.length - 1];
+
+    const markdown = [
+      `## Tổng kết Tuần (${start.toISOString().slice(0, 10)} → ${now.toISOString().slice(0, 10)})`,
+      '',
+      `- **Tài khoản:** ${activeAccount?.name || 'Mặc định'} (${currency})`,
+      `- **Tổng số lệnh:** ${stats.totalTrades} (${stats.wins} Thắng / ${stats.losses} Thua / ${stats.be} Hòa)`,
+      `- **Win Rate:** ${stats.winRate}% · **Profit Factor:** ${stats.profitFactor === Infinity ? '∞' : stats.profitFactor}`,
+      `- **Tổng P&L:** ${formatMoney(stats.totalPnl, true, currency)} · **Avg R:** ${formatR(stats.avgR)}`,
+      '',
+      '### Lệnh nổi bật',
+      best ? `- **Tốt nhất:** ${best.symbol} (${best.side}) → ${formatMoney(best.pnl, true, currency)} (${formatR(best.rMultiple)})` : '- Chưa có dữ liệu',
+      worst && worst.pnl < 0 ? `- **Cần rút kinh nghiệm:** ${worst.symbol} (${worst.side}) → ${formatMoney(worst.pnl, true, currency)} (${formatR(worst.rMultiple)})` : '',
+      '',
+      '### Bài học & Kế hoạch tuần tới',
+      '1. Điều làm tốt nhất tuần này:',
+      '2. Lỗi cần loại bỏ ngay:',
+      '3. Mục tiêu trọng tâm tuần tới:',
+    ].filter((line) => line !== undefined).join('\n');
+
+    const saved = await savePostWithImages({
+      title: `Weekly Review — ${now.toISOString().slice(0, 10)}`,
+      type: 'journal',
+      tags: ['weekly-review', activeAccount?.name || 'trading'],
+      content: markdown,
+    });
+    setIsCreatingNew(false);
+    setIsEditing(true);
+    setSelectedPostId(saved.id);
+    setShowMobilePane(true);
+    showToast('Đã tạo nháp Weekly Review từ dữ liệu giao dịch tuần qua!', 'success');
   };
 
   const handleStartEdit = () => {
@@ -90,6 +141,14 @@ export const BlogPage: React.FC = () => {
           onSelectPost={handleSelectPost}
           onNewPost={handleNewPost}
         />
+        <button
+          type="button"
+          onClick={() => void handleGenerateWeeklyReview()}
+          className="mt-2.5 w-full flex items-center justify-center gap-2 rounded-xl border border-accent-border bg-accent-soft/15 px-3 py-2 text-xs font-semibold text-accent hover:bg-accent-soft/25 transition-colors"
+        >
+          <CalendarCheck className="w-4 h-4" />
+          <span>Tạo Weekly Review tự động</span>
+        </button>
       </div>
 
       {/* Right Content Column (8 cols on lg): View vs Edit */}

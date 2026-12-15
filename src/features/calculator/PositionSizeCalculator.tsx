@@ -30,6 +30,7 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
   const [entry, setEntry] = useState<string>('');
   const [stopLoss, setStopLoss] = useState<string>('');
   const [stopLossPips, setStopLossPips] = useState<string>('');
+  const [xauPipMode, setXauPipMode] = useState<'0.1' | '0.01'>('0.1');
   const today = useMemo(() => {
     const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
     return now.toISOString().slice(0, 10);
@@ -47,6 +48,9 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
     return pairOptions.find((p) => p.symbol === symbol) || pairOptions[0];
   }, [pairOptions, symbol]);
 
+  const isXau = symbol.toUpperCase().startsWith('XAU');
+  const effectivePipSize = isXau ? Number(xauPipMode) : selectedPair?.pipSize;
+
   // Position calculation
   const result = useMemo(() => {
     return calculatePositionSize({
@@ -57,20 +61,36 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
       stopLoss: Number(stopLoss) || undefined,
       stopLossPips: Number(stopLossPips) || undefined,
       conversionRate: fxRate.rate,
-      customPipSize: selectedPair?.pipSize,
+      accountCurrency: activeAccount?.currency || 'USD',
+      customPipSize: effectivePipSize,
       customContractSize: selectedPair?.contractSize,
     });
-  }, [balance, riskPercent, symbol, entry, stopLoss, stopLossPips, fxRate.rate, selectedPair]);
+  }, [balance, riskPercent, symbol, entry, stopLoss, stopLossPips, fxRate.rate, activeAccount?.currency, effectivePipSize, selectedPair]);
 
-  // If entry & stopLoss change and user didn't enter pips directly, update pips
+  // If entry & stopLoss change, update pips using effectivePipSize
   useEffect(() => {
     const numEntry = Number(entry);
     const numSL = Number(stopLoss);
-    if (numEntry > 0 && numSL > 0 && selectedPair) {
-      const pips = Math.abs(numEntry - numSL) / selectedPair.pipSize;
-      setStopLossPips(pips.toFixed(1));
+    if (numEntry > 0 && numSL > 0 && effectivePipSize) {
+      const pips = Math.abs(numEntry - numSL) / effectivePipSize;
+      setStopLossPips(pips.toFixed(2).replace(/\.?0+$/, ''));
     }
-  }, [entry, stopLoss, selectedPair]);
+  }, [entry, stopLoss, effectivePipSize]);
+
+  const handleSymbolChange = (nextSymbol: string) => {
+    setSymbol(nextSymbol);
+    setEntry('');
+    setStopLoss('');
+    setStopLossPips('');
+  };
+
+  const handleStopLossPipsChange = (value: string) => {
+    setStopLossPips(value);
+    if (entry || stopLoss) {
+      setEntry('');
+      setStopLoss('');
+    }
+  };
 
   const handleUseSize = () => {
     if (onUseCalculatedLot && !result.conversionMissing && !fxRate.loading) {
@@ -139,7 +159,7 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
           <label className="block text-[11px] font-semibold text-muted mb-1">Cặp giao dịch</label>
           <select
             value={symbol}
-            onChange={(e) => setSymbol(e.target.value)}
+            onChange={(e) => handleSymbolChange(e.target.value)}
             className="w-full bg-bg-soft border border-line focus:border-accent rounded-lg px-3 py-2 text-xs text-text outline-none font-semibold"
           >
             {pairOptions.map((opt) => (
@@ -151,13 +171,15 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
         </div>
 
         <div>
-          <label className="block text-[11px] font-semibold text-muted mb-1">Stop Loss (Số Pips)</label>
+          <label className="block text-[11px] font-semibold text-muted mb-1">
+            Stop Loss ({isXau ? `Số Pips · 1 pip = ${xauPipMode}` : 'Số Pips'})
+          </label>
           <input
             type="number"
             step="any"
             value={stopLossPips}
-            onChange={(e) => setStopLossPips(e.target.value)}
-            placeholder="VD: 30"
+            onChange={(e) => handleStopLossPipsChange(e.target.value)}
+            placeholder={isXau ? (xauPipMode === '0.1' ? 'VD: 50 (= $5)' : 'VD: 500 (= $5)') : 'VD: 30'}
             className="w-full bg-bg-soft border border-line focus:border-accent rounded-lg px-3 py-2 text-xs text-text font-mono outline-none"
           />
         </div>
@@ -169,7 +191,7 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
             step="any"
             value={entry}
             onChange={(e) => setEntry(e.target.value)}
-            placeholder="Tùy chọn: 1.0850"
+            placeholder={isXau ? 'VD: 2650.00' : 'Tùy chọn: 1.0850'}
             className="w-full bg-bg-soft border border-line focus:border-accent rounded-lg px-3 py-2 text-xs text-text font-mono outline-none"
           />
         </div>
@@ -181,10 +203,45 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
             step="any"
             value={stopLoss}
             onChange={(e) => setStopLoss(e.target.value)}
-            placeholder="Tùy chọn: 1.0820"
+            placeholder={isXau ? 'VD: 2645.00' : 'Tùy chọn: 1.0820'}
             className="w-full bg-bg-soft border border-line focus:border-accent rounded-lg px-3 py-2 text-xs text-text font-mono outline-none"
           />
         </div>
+
+        {isXau && (
+          <div className="col-span-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 rounded-xl border border-line bg-surface-2/50">
+            <div>
+              <span className="text-[11px] font-semibold text-text block">Quy ước Pip cho Vàng (XAU/USD)</span>
+              <span className="text-[10px] text-muted">
+                Chọn theo sàn của bạn: 0.1 ($10/pip/lot) hoặc 0.01 theo MT4/MT5 Point ($1/pip/lot). Nếu nhập Entry & SL thì kết quả luôn khớp tuyệt đối theo khoảng giá ($).
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setXauPipMode('0.1')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                  xauPipMode === '0.1'
+                    ? 'bg-accent text-bg'
+                    : 'bg-bg-soft text-muted hover:text-text border border-line'
+                }`}
+              >
+                1 pip = 0.1 ($10)
+              </button>
+              <button
+                type="button"
+                onClick={() => setXauPipMode('0.01')}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors ${
+                  xauPipMode === '0.01'
+                    ? 'bg-accent text-bg'
+                    : 'bg-bg-soft text-muted hover:text-text border border-line'
+                }`}
+              >
+                1 pip = 0.01 ($1)
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Automatic conversion status */}
         {result.needsConversion && (
@@ -193,14 +250,14 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
           }`}>
             <div>
               <span className="block text-[11px] font-semibold text-accent mb-1">
-                Tỷ giá tự động: {fxRate.quoteCurrency} → USD
+                Tỷ giá tự động: {fxRate.quoteCurrency} → {activeAccount?.currency || 'USD'}
               </span>
               <p className={`text-[10px] ${fxRate.error ? 'text-loss' : 'text-muted'}`}>
                 {fxRate.loading
                   ? 'Đang lấy tỷ giá mới nhất...'
                   : fxRate.error
                     ? `Không thể lấy tỷ giá: ${fxRate.error}`
-                    : `1 ${fxRate.quoteCurrency} = ${fxRate.rate?.toFixed(6)} USD · Frankfurter (${fxRate.rateDate})`}
+                    : `1 ${fxRate.quoteCurrency} = ${fxRate.rate?.toFixed(6)} ${activeAccount?.currency || 'USD'} · Frankfurter (${fxRate.rateDate})`}
               </p>
             </div>
             <button
@@ -230,12 +287,17 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
           <strong className="text-xl font-mono font-bold text-text block mt-1">
             {result.stopLossPips} pips
           </strong>
+          {isXau && result.stopLossPriceDistance > 0 && (
+            <span className="text-[10px] text-muted block mt-0.5">
+              (Biên độ giá: ${result.stopLossPriceDistance.toFixed(2)})
+            </span>
+          )}
         </div>
 
         <div>
           <span className="text-[10px] uppercase font-bold text-muted block">Pip Value / Lot</span>
           <strong className="text-xl font-mono font-bold text-text block mt-1">
-            {result.pipValuePerLotUSD > 0 ? `$${result.pipValuePerLotUSD.toFixed(2)}` : '—'}
+            {result.pipValuePerLotUSD > 0 ? formatMoney(result.pipValuePerLotUSD, false, activeAccount?.currency) : '—'}
           </strong>
         </div>
 
@@ -253,7 +315,7 @@ export const PositionSizeCalculator: React.FC<PositionSizeCalculatorProps> = ({
         <strong className="text-text">Công thức chuẩn: </strong>
         <code>Lot = Risk $ ÷ (SL Pips × Pip Value/Lot)</code>.
         {result.meta.type === 'forex' && ' Với Forex chuẩn: 1 pip = 0.0001 (JPY = 0.01), 1 Lot = 100,000 đơn vị tiền tệ.'}
-        {result.meta.type === 'xau' && ' Với Vàng (XAUUSD): 1 pip = 0.1, 1 Lot = 100 oz (~$10/pip).'}
+        {result.meta.type === 'xau' && ` Với Vàng (XAUUSD): 1 Lot = 100 oz. Quy ước hiện tại: 1 pip = ${xauPipMode} (~$${xauPipMode === '0.1' ? '10' : '1'}/pip/lot).`}
         {result.meta.type === 'btc' && ' Với Bitcoin (BTCUSDT): 1 pip = 1.0, 1 Lot = 1 BTC.'}
       </div>
 

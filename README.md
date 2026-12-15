@@ -1,6 +1,6 @@
 # NKGD — Personal Trading OS
 
-Phiên bản hiện tại: **v1.4.1**
+Phiên bản hiện tại: **v1.5.0**
 
 Ứng dụng nhật ký giao dịch chạy trên máy cá nhân dành cho trader Forex, Vàng, Crypto và các thị trường tài chính khác. NKGD giúp ghi lại giao dịch, tính khối lượng, theo dõi P&L, phân tích hiệu suất và lưu ảnh biểu đồ trong một giao diện sáng/tối thống nhất.
 
