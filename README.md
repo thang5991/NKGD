@@ -4,11 +4,12 @@
 
 ## Tính năng cơ bản
 
-- Ghi nhật ký lệnh, lưu ghi chú và ảnh biểu đồ.
+- Ghi nhật ký lệnh, soạn ghi chú Markdown trực quan và lưu ảnh biểu đồ.
 - Theo dõi P&L, rủi ro và hiệu suất qua Dashboard, lịch và báo cáo.
 - Quản lý nhiều tài khoản, Playbook/Setup và checklist giao dịch.
 - Tính khối lượng vị thế, nhập lịch sử từ MetaTrader 5 hoặc cTrader.
-- Sao lưu và khôi phục dữ liệu bằng JSON.
+- Tổng kết tuần tự động, gồm lệnh chưa review, lỗi lặp lại và bài học đã ghi nhận.
+- Sao lưu/khôi phục JSON và phục hồi các bản backup tự động, gồm dữ liệu nạp/rút và ảnh.
 - Giao diện sáng/tối; dữ liệu được lưu cục bộ trên máy chạy ứng dụng.
 
 ## Cài đặt

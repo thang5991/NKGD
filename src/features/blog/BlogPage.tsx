@@ -10,6 +10,7 @@ import { useAccounts } from '../../hooks/useAccounts';
 import { computeTradeStats } from '../../utils/dashboardAnalytics';
 import { formatMoney, formatR } from '../../utils/formatters';
 import { useToast } from '../../hooks/useToast';
+import { COMPLIANCE_RULES } from '../../utils/compliance';
 
 export const BlogPage: React.FC = () => {
   const { posts, loading, savePostWithImages, removePost, loadPostImages } = useBlog();
@@ -50,15 +51,39 @@ export const BlogPage: React.FC = () => {
     const start = new Date(now);
     start.setDate(start.getDate() - 6);
     start.setHours(0, 0, 0, 0);
-    const weekTrades = trades.filter((t) => new Date(t.date).getTime() >= start.getTime());
+    const weekTrades = trades.filter((trade) => {
+      const timestamp = new Date(trade.date).getTime();
+      return Number.isFinite(timestamp) && timestamp >= start.getTime() && timestamp <= now.getTime();
+    });
     const stats = computeTradeStats(weekTrades);
     const currency = activeAccount?.currency || 'USD';
     const sorted = [...weekTrades].sort((a, b) => b.pnl - a.pnl);
     const best = sorted[0];
     const worst = sorted[sorted.length - 1];
+    const unreviewed = weekTrades.filter((trade) => !trade.complianceReviewed);
+    const repeatedMistakes = COMPLIANCE_RULES.map((rule) => ({
+      label: rule.violationLabel,
+      count: weekTrades.filter((trade) => trade.complianceReviewed && (trade.violatedRules || []).includes(rule.id)).length,
+    })).filter((mistake) => mistake.count > 1).sort((a, b) => b.count - a.count);
+    const tradeLessons = weekTrades
+      .filter((trade) => trade.notes?.trim() && (trade.result === 'loss' || (trade.violatedRules || []).length > 0))
+      .slice(0, 5)
+      .map((trade) => `- **${trade.symbol} · ${trade.side}:** ${trade.notes?.trim().replace(/\s+/g, ' ').slice(0, 220)}`);
+    const lessonPosts = posts
+      .filter((post) => {
+        if (post.type !== 'lesson') return false;
+        const timestamp = new Date(post.updatedAt || post.createdAt).getTime();
+        return Number.isFinite(timestamp) && timestamp >= start.getTime() && timestamp <= now.getTime();
+      })
+      .slice(0, 5)
+      .map((post) => `- **${post.title}:** ${(post.content || '').replace(/[#*_`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220)}`);
+    const formatDay = (date: Date) => (
+      `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    );
+    const todayLabel = formatDay(now);
 
     const markdown = [
-      `## Tổng kết Tuần (${start.toISOString().slice(0, 10)} → ${now.toISOString().slice(0, 10)})`,
+      `## Tổng kết 7 ngày (${formatDay(start)} → ${todayLabel})`,
       '',
       `- **Tài khoản:** ${activeAccount?.name || 'Mặc định'} (${currency})`,
       `- **Tổng số lệnh:** ${stats.totalTrades} (${stats.wins} Thắng / ${stats.losses} Thua / ${stats.be} Hòa)`,
@@ -69,14 +94,30 @@ export const BlogPage: React.FC = () => {
       best ? `- **Tốt nhất:** ${best.symbol} (${best.side}) → ${formatMoney(best.pnl, true, currency)} (${formatR(best.rMultiple)})` : '- Chưa có dữ liệu',
       worst && worst.pnl < 0 ? `- **Cần rút kinh nghiệm:** ${worst.symbol} (${worst.side}) → ${formatMoney(worst.pnl, true, currency)} (${formatR(worst.rMultiple)})` : '',
       '',
+      `### Lệnh chưa review (${unreviewed.length})`,
+      ...(unreviewed.length > 0
+        ? unreviewed.slice(0, 10).map((trade) => `- ${trade.date?.slice(0, 10) || 'Không rõ ngày'} · ${trade.symbol} ${trade.side} · ${formatMoney(trade.pnl, true, currency)}`)
+        : [weekTrades.length > 0 ? '- Đã review tất cả lệnh trong kỳ.' : '- Không có lệnh trong kỳ.']),
+      ...(unreviewed.length > 10 ? [`- Còn ${unreviewed.length - 10} lệnh chưa liệt kê.`] : []),
+      '',
+      '### Lỗi lặp lại',
+      ...(repeatedMistakes.length > 0
+        ? repeatedMistakes.slice(0, 5).map((mistake) => `- **${mistake.label}:** ${mistake.count} lần`)
+        : ['- Không ghi nhận lỗi nào lặp lại trong kỳ.']),
+      '',
+      '### Bài học đã ghi nhận',
+      ...(tradeLessons.length > 0 || lessonPosts.length > 0
+        ? [...tradeLessons, ...lessonPosts].slice(0, 8)
+        : ['- Chưa có ghi chú bài học từ lệnh lỗ/vi phạm hoặc bài viết Lesson trong kỳ.']),
+      '',
       '### Bài học & Kế hoạch tuần tới',
       '1. Điều làm tốt nhất tuần này:',
       '2. Lỗi cần loại bỏ ngay:',
       '3. Mục tiêu trọng tâm tuần tới:',
-    ].filter((line) => line !== undefined).join('\n');
+    ].filter(Boolean).join('\n');
 
     const saved = await savePostWithImages({
-      title: `Weekly Review — ${now.toISOString().slice(0, 10)}`,
+      title: `Weekly Review — ${todayLabel}`,
       type: 'journal',
       tags: ['weekly-review', activeAccount?.name || 'trading'],
       content: markdown,

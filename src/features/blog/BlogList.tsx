@@ -54,9 +54,9 @@ export const BlogList: React.FC<BlogListProps> = ({
   return (
     <div className="flex flex-col h-full bg-surface border border-line rounded-xl overflow-hidden shadow-sm">
       {/* Header with Title & + New Button */}
-      <div className="p-3.5 border-b border-line bg-surface-2/40 flex items-center justify-between">
+      <div className="p-4 border-b border-line/60 flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-bold text-text tracking-tight">Blog & Ghi chú</h3>
+          <h3 className="text-sm font-semibold text-text tracking-tight">Blog & Ghi chú</h3>
           <p className="text-[10px] text-muted">{posts.length} bài viết đã lưu</p>
         </div>
 
@@ -70,7 +70,7 @@ export const BlogList: React.FC<BlogListProps> = ({
       </div>
 
       {/* Search Input */}
-      <div className="p-3 border-b border-line space-y-2.5">
+      <div className="px-3.5 pt-3 pb-2.5 border-b border-line/50 space-y-2.5">
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -83,15 +83,16 @@ export const BlogList: React.FC<BlogListProps> = ({
         </div>
 
         {/* Type Filter Pills */}
-        <div className="flex flex-wrap gap-1">
+        <div role="group" aria-label="Lọc bài viết theo loại" className="flex flex-wrap gap-x-4 border-b border-line/50">
           {types.map((t) => (
             <button
               key={t.id}
               onClick={() => setSelectedType(t.id)}
-              className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+              aria-pressed={selectedType === t.id}
+              className={`shrink-0 whitespace-nowrap border-b-2 px-0.5 py-1.5 text-[10px] font-medium transition-colors ${
                 selectedType === t.id
-                  ? 'bg-accent-soft text-accent border border-accent-border font-bold'
-                  : 'bg-bg-soft text-muted hover:text-text border border-line/60'
+                  ? 'border-accent text-text'
+                  : 'border-transparent text-muted hover:text-text'
               }`}
             >
               {t.label}
@@ -101,7 +102,7 @@ export const BlogList: React.FC<BlogListProps> = ({
       </div>
 
       {/* Post Items Scroll */}
-      <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+      <div className="flex-1 overflow-y-auto px-1.5">
         {filteredPosts.length === 0 ? (
           <div className="p-6 text-center text-xs text-muted">
             {posts.length === 0
@@ -111,62 +112,69 @@ export const BlogList: React.FC<BlogListProps> = ({
         ) : (
           filteredPosts.map((post) => {
             const isSelected = post.id === selectedPostId;
-            const snippet = post.content.replace(/#|\*|`|\[|\]/g, '').trim().slice(0, 95);
+            const snippet = post.content
+              .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+              .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+              .replace(/[#*`>]/g, '')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 100);
 
             return (
-              <div
+              <button
+                type="button"
                 key={post.id}
                 onClick={() => onSelectPost(post.id)}
-                className={`p-3 rounded-xl border transition-all cursor-pointer text-left ${
+                aria-pressed={isSelected}
+                className={`group flex w-full items-start gap-3 border-b border-line/50 border-l-2 px-3 py-3.5 text-left transition-colors ${
                   isSelected
-                    ? 'bg-surface-2 border-accent/60 shadow-md ring-1 ring-accent/30'
-                    : 'bg-bg-soft hover:bg-surface-2/60 border-line'
+                    ? 'border-l-accent bg-accent-soft/15'
+                    : 'border-l-transparent hover:bg-surface-2/45'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <h4 className="text-xs font-bold text-text line-clamp-1 leading-snug">
-                    {post.title || 'Không tiêu đề'}
-                  </h4>
-                </div>
-
-                <p className="text-[11px] text-muted line-clamp-2 mt-1 leading-relaxed">
-                  {snippet || 'Nội dung trống...'}
-                </p>
-
-                {/* Tags */}
-                {post.tags && post.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {post.tags.slice(0, 3).map((tag, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-0.5 text-[9px] px-1.5 py-0.2 rounded bg-surface-3 text-muted-2 font-mono"
-                      >
-                        #{tag}
-                      </span>
-                    ))}
-                    {post.tags.length > 3 && (
-                      <span className="text-[9px] text-muted-2">+{post.tags.length - 3}</span>
-                    )}
-                  </div>
+                {post.imageRefs?.[0] && (
+                  <img
+                    src={`/api/images/${post.imageRefs[0]}`}
+                    alt=""
+                    loading="lazy"
+                    onError={(event) => event.currentTarget.classList.add('hidden')}
+                    className="mt-1 h-14 w-[4.5rem] shrink-0 rounded-md object-cover"
+                  />
                 )}
 
-                {/* Footer meta */}
-                <div className="flex items-center justify-between text-[10px] text-muted-2 mt-2.5 pt-2 border-t border-line/50">
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-accent-soft text-accent border border-accent-border/50">
+                <span className="min-w-0 flex-1">
+                  <span className="mb-1 block text-[10px] font-medium uppercase tracking-wide text-accent/90">
                     {typeLabelMap[post.type] || 'Nhật ký'}
                   </span>
+                  <span className="block line-clamp-2 text-[13px] font-semibold leading-snug text-text">
+                    {post.title || 'Không tiêu đề'}
+                  </span>
+                  <span className="mt-1 block line-clamp-2 text-[11px] leading-relaxed text-muted">
+                    {snippet || 'Nội dung trống...'}
+                  </span>
 
-                  <div className="flex items-center gap-2">
+                  {post.tags && post.tags.length > 0 && (
+                    <span className="mt-1.5 flex flex-wrap gap-x-2 gap-y-0.5">
+                      {post.tags.slice(0, 2).map((tag, idx) => (
+                        <span key={idx} className="text-[9px] text-muted-2">#{tag}</span>
+                      ))}
+                      {post.tags.length > 2 && (
+                        <span className="text-[9px] text-muted-2">+{post.tags.length - 2}</span>
+                      )}
+                    </span>
+                  )}
+
+                  <span className="mt-2 flex items-center gap-2 text-[10px] text-muted-2">
                     {post.imageRefs && post.imageRefs.length > 0 && (
-                      <span className="flex items-center gap-0.5 text-muted">
-                        <ImageIcon className="w-3 h-3 text-accent" />
+                      <span className="inline-flex items-center gap-0.5">
+                        <ImageIcon className="h-3 w-3 text-accent" />
                         {post.imageRefs.length}
                       </span>
                     )}
                     <span>{formatDate(post.updatedAt || post.createdAt)}</span>
-                  </div>
-                </div>
-              </div>
+                  </span>
+                </span>
+              </button>
             );
           })
         )}

@@ -64,7 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="glass-header mb-4 flex items-center justify-between gap-2 border-b border-line/60 py-3 sm:mb-6 sm:gap-3 sm:py-4">
+    <header className="glass-header mb-4 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 border-b border-line/60 py-3 sm:mb-6 sm:flex sm:justify-between sm:gap-3 sm:py-4">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button
           onClick={onOpenMobileNav}
@@ -82,38 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-        <label className="relative flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs">
-          <WalletCards className="h-4 w-4 shrink-0 text-accent" />
-          <span className="sr-only">Tài khoản giao dịch</span>
-          <select
-            value={activeAccountId}
-            onChange={(event) => setActiveAccountId(event.target.value)}
-            className="max-w-[105px] bg-transparent font-semibold text-text outline-none sm:max-w-[180px]"
-            title={activeAccount ? `${activeAccount.name} · ${activeAccount.currency}` : 'Chọn tài khoản'}
-          >
-            {accounts.filter((account) => !account.archived).map((account) => (
-              <option key={account.id} value={account.id} className="bg-surface text-text">
-                {account.name} · {account.currency}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {onRefresh && (
-          <button
-            type="button"
-            onClick={() => void onRefresh()}
-            disabled={isRefreshing}
-            className="p-2 text-muted hover:text-text rounded-lg hover:bg-surface border border-line transition-colors disabled:cursor-wait disabled:opacity-60"
-            title={isRefreshing ? 'Đang làm mới dữ liệu' : 'Làm mới dữ liệu'}
-            aria-label={isRefreshing ? 'Đang làm mới dữ liệu' : 'Làm mới dữ liệu'}
-            aria-busy={isRefreshing}
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-          </button>
-        )}
-
+      <div className="order-2 flex shrink-0 items-center gap-1 sm:order-3 sm:gap-2">
         <button
           type="button"
           onClick={toggleTheme}
@@ -130,12 +99,47 @@ export const Header: React.FC<HeaderProps> = ({
 
         <button
           onClick={onOpenAddModal}
-          className="flex items-center gap-1.5 bg-accent hover:bg-accent-hover text-bg font-bold py-2 px-3.5 rounded-lg text-xs shadow-sm transition-all"
+          className="flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-2 text-xs font-bold text-bg shadow-sm transition-all hover:bg-accent-hover sm:px-3.5"
+          title="Giao dịch mới"
+          aria-label="Giao dịch mới"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="h-4 w-4 shrink-0" />
           <span className="hidden sm:inline">Giao dịch mới</span>
           <span className="sm:hidden">Thêm</span>
         </button>
+      </div>
+
+      <div className="col-span-2 order-3 flex items-center gap-1.5 sm:order-2 sm:ml-auto sm:col-auto">
+        <label className="relative flex min-w-0 items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1.5 text-xs">
+          <WalletCards className="h-4 w-4 shrink-0 text-accent" />
+          <span className="sr-only">Tài khoản giao dịch</span>
+          <select
+            value={activeAccountId}
+            onChange={(event) => setActiveAccountId(event.target.value)}
+            className="w-[110px] bg-transparent font-semibold text-text outline-none sm:w-auto sm:max-w-[180px]"
+            title={activeAccount ? `${activeAccount.name} · ${activeAccount.currency}` : 'Chọn tài khoản'}
+          >
+            {accounts.filter((account) => !account.archived).map((account) => (
+              <option key={account.id} value={account.id} className="bg-surface text-text">
+                {account.name} · {account.currency}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={() => void onRefresh()}
+            disabled={isRefreshing}
+            className="rounded-lg border border-line p-2 text-muted transition-colors hover:bg-surface hover:text-text disabled:cursor-wait disabled:opacity-60"
+            title={isRefreshing ? 'Đang làm mới dữ liệu' : 'Làm mới dữ liệu'}
+            aria-label={isRefreshing ? 'Đang làm mới dữ liệu' : 'Làm mới dữ liệu'}
+            aria-busy={isRefreshing}
+          >
+            <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+          </button>
+        )}
       </div>
     </header>
   );

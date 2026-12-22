@@ -3,6 +3,7 @@ import { BlogPost } from './blog';
 import { CustomPair } from './pair';
 import { TradingAccount } from './account';
 import { PlaybookSetup } from './playbook';
+import { CashflowRecord } from './cashflow';
 
 export interface AppSettings {
   accountBalance: number;
@@ -19,6 +20,7 @@ export interface BackupPayload {
   blog: BlogPost[];
   customPairs: CustomPair[];
   setups?: PlaybookSetup[];
+  cashflows?: CashflowRecord[];
   accounts?: TradingAccount[];
   settings?: Partial<AppSettings>;
   images: Array<{

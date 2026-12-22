@@ -1,9 +1,33 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { BlogPost, BlogPostFormData, BlogType } from '../../types/blog';
 import { ImageRecord } from '../../types/trade';
-import { MarkdownToolbar } from './MarkdownToolbar';
+import {
+  MDXEditor,
+  BlockTypeSelect,
+  BoldItalicUnderlineToggles,
+  CodeToggle,
+  CreateLink,
+  InsertCodeBlock,
+  InsertImage,
+  InsertTable,
+  InsertThematicBreak,
+  ListsToggle,
+  MDXEditorMethods,
+  StrikeThroughSupSubToggles,
+  UndoRedo,
+  codeBlockPlugin,
+  headingsPlugin,
+  imagePlugin,
+  linkDialogPlugin,
+  linkPlugin,
+  listsPlugin,
+  markdownShortcutPlugin,
+  quotePlugin,
+  tablePlugin,
+  thematicBreakPlugin,
+  toolbarPlugin,
+} from '@mdxeditor/editor';
 import { MarkdownRenderer } from '../../components/common/MarkdownRenderer';
-import { Lightbox } from '../../components/common/Lightbox';
 import { useToast } from '../../hooks/useToast';
 import { formatDateTime } from '../../utils/formatters';
 import { compressImageFile } from '../../utils/imageCompressor';
@@ -21,6 +45,7 @@ import {
   Eye,
   Edit3,
   Columns,
+  Sparkles,
 } from 'lucide-react';
 
 interface BlogEditorProps {
@@ -54,14 +79,88 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
   const [isSaved, setIsSaved] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
-
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<MDXEditorMethods>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const lastCursorPosRef = useRef<number>(0);
+  const pendingImageUploadsRef = useRef(0);
+  const postIdRef = useRef(post?.id || 'blog-temp');
+  postIdRef.current = post?.id || 'blog-temp';
+
+  const postKey = post ? post.id : 'new';
+
+  const uploadImage = useCallback(async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      throw new Error(`Tệp ${file.name} không phải là hình ảnh`);
+    }
+
+    pendingImageUploadsRef.current += 1;
+    setIsUploadingImage(true);
+
+    try {
+      const { blob, mimeType } = await compressImageFile(file, 1920, 0.85);
+      const dataUrl = await blobToDataUrl(blob);
+      const imageId = `img-blog-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const imageRecord: ImageRecord = {
+        id: imageId,
+        ownerType: 'blog',
+        ownerId: postIdRef.current,
+        name: file.name,
+        mimeType,
+        blob,
+        dataUrl,
+        createdAt: new Date().toISOString(),
+      };
+
+      await saveImage(imageRecord);
+      setExistingImages((prev) => [...prev, imageRecord]);
+      setIsSaved(false);
+      return imageRecord;
+    } finally {
+      pendingImageUploadsRef.current -= 1;
+      setIsUploadingImage(pendingImageUploadsRef.current > 0);
+    }
+  }, []);
+
+  const handleEditorImageUpload = useCallback(async (file: File) => {
+    const image = await uploadImage(file);
+    return `/api/images/${image.id}`;
+  }, [uploadImage]);
+
+  const editorPlugins = useMemo(() => [
+    headingsPlugin(),
+    listsPlugin(),
+    quotePlugin(),
+    thematicBreakPlugin(),
+    markdownShortcutPlugin(),
+    linkPlugin(),
+    linkDialogPlugin(),
+    imagePlugin({
+      imageUploadHandler: handleEditorImageUpload,
+      disableImageResize: true,
+      allowSetImageDimensions: false,
+    }),
+    tablePlugin(),
+    codeBlockPlugin(),
+    toolbarPlugin({
+      toolbarClassName: 'blog-mdx-toolbar',
+      toolbarContents: () => (
+        <>
+          <UndoRedo />
+          <BlockTypeSelect />
+          <BoldItalicUnderlineToggles options={['Bold', 'Italic']} />
+          <StrikeThroughSupSubToggles options={['Strikethrough']} />
+          <CodeToggle />
+          <ListsToggle />
+          <CreateLink />
+          <InsertImage />
+          <InsertTable />
+          <InsertCodeBlock />
+          <InsertThematicBreak />
+        </>
+      ),
+    }),
+  ], [handleEditorImageUpload]);
 
   // Sync editor state ONLY when switching to a different post ID
-  const postKey = post ? post.id : 'new';
   useEffect(() => {
     if (post) {
       setTitle(post.title || '');
@@ -92,13 +191,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     if (isSaved) setIsSaved(false);
   };
 
-  // Remember cursor position
-  const updateCursorPos = () => {
-    if (textareaRef.current) {
-      lastCursorPosRef.current = textareaRef.current.selectionStart || 0;
-    }
-  };
-
   // Word count & Char count
   const wordCount = React.useMemo(() => {
     const text = content.trim();
@@ -107,74 +199,9 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
 
   const charCount = content.length;
 
-  // Safe and reliable helper: insert text at cursor without wiping anything
   const insertTextAtCursor = (textToInsert: string) => {
-    setContent((prevContent) => {
-      const textarea = textareaRef.current;
-      let start = prevContent.length;
-      let end = prevContent.length;
-
-      if (textarea && textarea.selectionStart !== undefined && textarea.selectionStart !== null) {
-        start = textarea.selectionStart;
-        end = textarea.selectionEnd;
-      } else if (
-        lastCursorPosRef.current !== undefined &&
-        lastCursorPosRef.current >= 0 &&
-        lastCursorPosRef.current <= prevContent.length
-      ) {
-        start = lastCursorPosRef.current;
-        end = lastCursorPosRef.current;
-      }
-
-      const next = prevContent.substring(0, start) + textToInsert + prevContent.substring(end);
-      const newPos = start + textToInsert.length;
-      lastCursorPosRef.current = newPos;
-
-      requestAnimationFrame(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.selectionStart = newPos;
-          textareaRef.current.selectionEnd = newPos;
-        }
-      });
-
-      return next;
-    });
-
-    handleModify();
-  };
-
-  // Insert markdown formatting at cursor
-  const handleInsertMarkdown = (before: string, after: string = '', defaultText: string = '') => {
-    setContent((prevContent) => {
-      const textarea = textareaRef.current;
-      let start = prevContent.length;
-      let end = prevContent.length;
-
-      if (textarea && textarea.selectionStart !== undefined) {
-        start = textarea.selectionStart;
-        end = textarea.selectionEnd;
-      } else if (lastCursorPosRef.current !== undefined && lastCursorPosRef.current <= prevContent.length) {
-        start = lastCursorPosRef.current;
-        end = lastCursorPosRef.current;
-      }
-
-      const selected = prevContent.substring(start, end) || defaultText;
-      const replacement = before + selected + after;
-      const next = prevContent.substring(0, start) + replacement + prevContent.substring(end);
-
-      requestAnimationFrame(() => {
-        if (textareaRef.current) {
-          textareaRef.current.focus();
-          textareaRef.current.selectionStart = start + before.length;
-          textareaRef.current.selectionEnd = start + before.length + selected.length;
-          lastCursorPosRef.current = textareaRef.current.selectionEnd;
-        }
-      });
-
-      return next;
-    });
-
+    editorRef.current?.focus();
+    editorRef.current?.insertMarkdown(textToInsert);
     handleModify();
   };
 
@@ -196,59 +223,31 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     insertTextAtCursor(`\n\n${tpl}\n\n`);
   };
 
-  // Process, save to disk immediately, and insert image tag at cursor
+  // Save images locally and insert Markdown references at the editor selection.
   const processAndInsertImages = async (files: File[]) => {
     if (!files || files.length === 0) return;
 
-    try {
-      setIsUploadingImage(true);
-      const newImagesList: ImageRecord[] = [];
-      let allTagsToInsert = '';
+    const tagsToInsert: string[] = [];
 
-      for (const file of files) {
-        if (!file.type.startsWith('image/')) {
-          showToast(`Tệp ${file.name} không phải là hình ảnh`, 'warn');
-          continue;
-        }
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) {
+        showToast(`Tệp ${file.name} không phải là hình ảnh`, 'warn');
+        continue;
+      }
 
-        // 1. Compress image
-        const { blob, mimeType } = await compressImageFile(file, 1920, 0.85);
-        const dataUrl = await blobToDataUrl(blob);
-
-        // 2. Generate permanent image ID
-        const imageId = `img-blog-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      try {
+        const image = await uploadImage(file);
         const cleanName = file.name.replace(/\.[^/.]+$/, '').trim() || 'Biểu đồ phân tích';
-
-        const imageRecord: ImageRecord = {
-          id: imageId,
-          ownerType: 'blog',
-          ownerId: post?.id || 'blog-temp',
-          name: file.name,
-          mimeType,
-          blob,
-          dataUrl,
-          createdAt: new Date().toISOString(),
-        };
-
-        // 3. Save directly to local disk API
-        await saveImage(imageRecord);
-        newImagesList.push(imageRecord);
-
-        // 4. Create markdown tag with permanent URL
-        const permUrl = `/api/images/${imageId}`;
-        allTagsToInsert += `\n\n![${cleanName}](${permUrl})\n\n`;
+        tagsToInsert.push(`![${cleanName}](/api/images/${image.id})`);
+      } catch (err) {
+        console.error(`Lỗi khi lưu ảnh ${file.name}:`, err);
+        showToast(`Không thể lưu ảnh ${file.name} vào ổ cứng`, 'error');
       }
+    }
 
-      if (newImagesList.length > 0) {
-        setExistingImages((prev) => [...prev, ...newImagesList]);
-        insertTextAtCursor(allTagsToInsert);
-        showToast(`Đã tải lên và chèn ${newImagesList.length} ảnh vào nội dung!`, 'success');
-      }
-    } catch (err) {
-      console.error('Lỗi khi chèn ảnh:', err);
-      showToast('Không thể lưu ảnh vào ổ cứng', 'error');
-    } finally {
-      setIsUploadingImage(false);
+    if (tagsToInsert.length > 0) {
+      insertTextAtCursor(`\n\n${tagsToInsert.join('\n\n')}\n\n`);
+      showToast(`Đã tải lên và chèn ${tagsToInsert.length} ảnh vào nội dung!`, 'success');
     }
   };
 
@@ -257,33 +256,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     if (!e.target.files || e.target.files.length === 0) return;
     processAndInsertImages(Array.from(e.target.files));
     e.target.value = '';
-  };
-
-  // Clipboard Paste (Ctrl+V) anywhere on the editor / textarea
-  const handlePaste = (e: React.ClipboardEvent) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-
-    const files: File[] = [];
-    for (let i = 0; i < items.length; i++) {
-      if (items[i].kind === 'file' && items[i].type.startsWith('image/')) {
-        const file = items[i].getAsFile();
-        if (file) files.push(file);
-      }
-    }
-
-    if (files.length > 0) {
-      e.preventDefault();
-      processAndInsertImages(files);
-    }
-  };
-
-  // Drag & Drop
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      processAndInsertImages(Array.from(e.dataTransfer.files));
-    }
   };
 
   const removeExistingImage = async (id: string) => {
@@ -308,6 +280,8 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
   // Save handler
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+
+    if (saving || isUploadingImage) return;
 
     if (!title.trim()) {
       showToast('Vui lòng nhập tiêu đề bài viết', 'error');
@@ -357,9 +331,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
     <>
       <div
         className="flex flex-col h-full bg-surface border border-line rounded-xl p-5 shadow-sm space-y-4 overflow-y-auto"
-        onPaste={handlePaste}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={handleDrop}
       >
         {/* Editor Topbar: Title input + Save/Cancel/Delete buttons */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-line pb-3">
@@ -524,57 +495,46 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           </div>
         </div>
 
-        {/* Markdown Toolbar with Image Picker (only when in edit or split mode) */}
-        {activeTab !== 'preview' && (
-          <MarkdownToolbar
-            onInsert={handleInsertMarkdown}
-            onInsertTemplate={handleInsertTemplate}
-            onSelectImageFile={processAndInsertImages}
-          />
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {activeTab !== 'preview' && (
+            <button
+              type="button"
+              onClick={handleInsertTemplate}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent-soft/70 hover:bg-accent-soft border border-accent-border/60 text-accent transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Chèn mẫu phân tích
+            </button>
+          )}
+          <p className="text-[11px] text-muted">
+            Dán hoặc kéo ảnh vào vùng soạn thảo để tải lên và chèn tự động.
+          </p>
+        </div>
 
-        {/* Textarea Content & Live Preview Pane */}
-        <div className="flex-1 min-h-[340px] flex flex-col">
-          {activeTab === 'edit' && (
-            <textarea
-              ref={textareaRef}
-              value={content}
-              onChange={(e) => {
-                setContent(e.target.value);
-                handleModify();
+        <div className={`min-h-[380px] ${activeTab === 'split' ? 'grid grid-cols-1 md:grid-cols-2 gap-3' : 'flex flex-col'}`}>
+          <div className={`${activeTab === 'preview' ? 'hidden' : 'flex-1'} min-h-[380px]`}>
+            <MDXEditor
+              key={postKey}
+              ref={editorRef}
+              markdown={post?.content || ''}
+              plugins={editorPlugins}
+              onChange={(markdown, initialMarkdownNormalize) => {
+                setContent(markdown);
+                if (!initialMarkdownNormalize) handleModify();
               }}
-              onKeyUp={updateCursorPos}
-              onClick={updateCursorPos}
-              onBlur={updateCursorPos}
-              placeholder="Viết nội dung bài viết, phân tích kỹ thuật hoặc đúc kết bài học tại đây... (Đặt con trỏ chuột ở bất kỳ đâu rồi nhấn Ctrl+V để dán và chèn ảnh ngay tại vị trí đó)"
-              className="flex-1 w-full bg-bg-soft border border-line focus:border-accent rounded-xl p-4 text-xs text-text font-mono leading-relaxed outline-none resize-y min-h-[340px]"
+              onError={({ error, source }) => {
+                console.error('Lỗi phân tích Markdown trong Blog Editor:', { error, source });
+                showToast('Không thể phân tích một phần nội dung Markdown', 'error');
+              }}
+              spellCheck
+              className="mdxeditor-full-height blog-mdx-editor h-full min-h-[380px] overflow-hidden rounded-xl border border-line/60 bg-bg-soft"
+              contentEditableClassName="blog-mdx-content"
             />
-          )}
+          </div>
 
-          {activeTab === 'preview' && (
-            <div className="flex-1 w-full bg-bg-soft border border-line rounded-xl p-6 overflow-y-auto min-h-[340px]">
+          {activeTab !== 'edit' && (
+            <div className={`min-h-[380px] overflow-y-auto rounded-xl border border-line/60 bg-bg-soft p-5 sm:p-7 ${activeTab === 'preview' ? 'flex-1' : ''}`}>
               <MarkdownRenderer content={content} />
-            </div>
-          )}
-
-          {activeTab === 'split' && (
-            <div className="grid grid-cols-2 gap-4 flex-1 min-h-[340px]">
-              <textarea
-                ref={textareaRef}
-                value={content}
-                onChange={(e) => {
-                  setContent(e.target.value);
-                  handleModify();
-                }}
-                onKeyUp={updateCursorPos}
-                onClick={updateCursorPos}
-                onBlur={updateCursorPos}
-                placeholder="Nội dung markdown..."
-                className="w-full h-full bg-bg-soft border border-line focus:border-accent rounded-xl p-4 text-xs text-text font-mono leading-relaxed outline-none resize-none"
-              />
-              <div className="w-full h-full bg-bg-soft border border-line rounded-xl p-4 overflow-y-auto">
-                <MarkdownRenderer content={content} />
-              </div>
             </div>
           )}
         </div>
@@ -584,10 +544,10 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <span className="text-xs font-bold text-text block">
-                Hình ảnh đã lưu ({existingImages.length}) — Bấm vào ảnh để chèn lại thẻ ảnh vào vị trí con trỏ chuột
+                Hình ảnh đã lưu ({existingImages.length}) — Bấm vào ảnh để chèn tại vị trí con trỏ
               </span>
               <span className="text-[10px] text-muted">
-                Dán ảnh (Ctrl+V) hoặc bấm "Thêm ảnh" để tải và chèn trực tiếp vào vị trí con trỏ trong văn bản.
+                Dán ảnh (Ctrl+V), kéo ảnh vào vùng soạn thảo hoặc bấm "Thêm ảnh".
               </span>
             </div>
 
@@ -649,7 +609,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                 className="col-span-full border border-dashed border-line rounded-lg p-3 text-center cursor-pointer hover:border-line-strong transition-colors flex items-center justify-center gap-2 text-xs text-muted"
               >
                 <ImageIcon className="w-4 h-4 text-accent" />
-                <span>Bấm để chèn ảnh vào văn bản hoặc nhấn Ctrl+V bất kỳ đâu để dán trực tiếp</span>
+                <span>Bấm để chọn ảnh hoặc dán ảnh trực tiếp vào vùng soạn thảo</span>
               </div>
             )}
           </div>
@@ -674,14 +634,6 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
           )}
         </div>
       </div>
-
-      {/* Lightbox for zooming blog image */}
-      <Lightbox
-        isOpen={!!lightboxUrl}
-        onClose={() => setLightboxUrl(null)}
-        imageUrl={lightboxUrl || ''}
-        title="Biểu đồ chi tiết"
-      />
     </>
   );
 };

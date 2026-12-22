@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Landmark, Plus, Trash2 } from 'lucide-react';
 import { CashflowRecord, CashflowType } from '../../types/cashflow';
 import { deleteCashflow, getAllCashflows, saveCashflow } from '../../db/cashflowRepository';
@@ -19,14 +19,17 @@ export const CashflowLedger: React.FC = () => {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     const list = await getAllCashflows();
     setRecords(list);
-  };
+  }, []);
 
   useEffect(() => {
     void load();
-  }, []);
+    const handleDataRestored = () => void load();
+    window.addEventListener('nkgd:data-restored', handleDataRestored);
+    return () => window.removeEventListener('nkgd:data-restored', handleDataRestored);
+  }, [load]);
 
   const accountRecords = useMemo(
     () => records.filter((r) => r.accountId === activeAccount?.id),

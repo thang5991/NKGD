@@ -1,5 +1,6 @@
-import React, { useState, useRef } from 'react';
-import { exportBackup, importBackup, clearAllDatabase } from '../../utils/exportImport';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { exportBackup, importBackup, inspectBackup, clearAllDatabase, BackupPreview } from '../../utils/exportImport';
+import { DailyBackup, createRecoveryPoint, getDailyBackups, restoreDailyBackup } from '../../db/backupRepository';
 import { seedDemoData } from '../../utils/demoData';
 import { useToast } from '../../hooks/useToast';
 import { BrokerParseResult, BrokerPlatform, importBrokerTrades, parseBrokerStatement } from '../../utils/brokerImport';
@@ -24,6 +25,8 @@ import {
   FileSpreadsheet,
   ArrowUpRight,
   ArrowDownRight,
+  RotateCcw,
+  Clock3,
 } from 'lucide-react';
 
 interface SettingsPageProps {
@@ -39,6 +42,29 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
   const mt5InputRef = useRef<HTMLInputElement>(null);
   const cTraderInputRef = useRef<HTMLInputElement>(null);
   const [brokerPreview, setBrokerPreview] = useState<BrokerParseResult | null>(null);
+  const [backupFile, setBackupFile] = useState<File | null>(null);
+  const [backupPreview, setBackupPreview] = useState<BackupPreview | null>(null);
+  const [dailyBackups, setDailyBackups] = useState<DailyBackup[]>([]);
+  const [backupListLoading, setBackupListLoading] = useState(true);
+  const [backupListError, setBackupListError] = useState('');
+  const [restoringSnapshot, setRestoringSnapshot] = useState<string | null>(null);
+
+  const loadDailyBackups = useCallback(async () => {
+    setBackupListLoading(true);
+    setBackupListError('');
+    try {
+      setDailyBackups(await getDailyBackups());
+    } catch (err) {
+      console.error('Failed to load daily backups:', err);
+      setBackupListError('Không thể tải danh sách backup tự động');
+    } finally {
+      setBackupListLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDailyBackups();
+  }, [loadDailyBackups]);
 
   const handleExport = async () => {
     try {
@@ -57,26 +83,68 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!confirm('Nhập file sao lưu sẽ ghi đè dữ liệu hiện tại trong thư mục data/. Bạn có muốn tiếp tục?')) {
-      e.target.value = '';
-      return;
-    }
-
     try {
       setBusy(true);
-      const result = await importBackup(file);
+      setBackupPreview(await inspectBackup(file));
+      setBackupFile(file);
+    } catch (err) {
+      console.error(err);
+      showToast(err instanceof Error ? err.message : 'File backup không hợp lệ', 'error');
+    } finally {
+      setBusy(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!backupFile) return;
+    try {
+      setBusy(true);
+      await createRecoveryPoint();
+      const result = await importBackup(backupFile);
       await onRefreshAll();
       await refreshSetups();
+      window.dispatchEvent(new Event('nkgd:data-restored'));
+      await loadDailyBackups();
+      setBackupPreview(null);
+      setBackupFile(null);
       showToast(
-        `Đã nhập ${result.tradesCount} giao dịch, ${result.blogCount} bài viết và ${result.setupsCount} Setup!`,
+        `Đã khôi phục ${result.tradesCount} lệnh, ${result.blogCount} bài viết, ${result.setupsCount} Setup và ${result.cashflowsCount} dòng tiền.`,
         'success'
       );
     } catch (err) {
       console.error(err);
-      showToast('File backup không hợp lệ hoặc bị lỗi', 'error');
+      showToast(err instanceof Error ? err.message : 'Không thể khôi phục file backup', 'error');
     } finally {
       setBusy(false);
-      e.target.value = '';
+    }
+  };
+
+  const handleRestoreSnapshot = async (backup: DailyBackup) => {
+    if (!backup.valid || restoringSnapshot) return;
+    const imageMessage = backup.includesImageFiles
+      ? ' File này có kèm ảnh.'
+      : ' Backup cũ không có file ảnh; ảnh hiện tại sẽ được giữ nguyên.';
+    if (!confirm(`Khôi phục bản sao lưu ${backup.name}? Dữ liệu hiện tại sẽ bị thay thế.${imageMessage}`)) return;
+
+    try {
+      setBusy(true);
+      setRestoringSnapshot(backup.name);
+      const result = await restoreDailyBackup(backup.name);
+      await onRefreshAll();
+      await refreshSetups();
+      window.dispatchEvent(new Event('nkgd:data-restored'));
+      showToast(
+        `Đã khôi phục ${result.counts.trades} lệnh, ${result.counts.blog} bài viết, ${result.counts.setups} Setup và ${result.counts.cashflows} dòng tiền.`,
+        'success'
+      );
+      await loadDailyBackups();
+    } catch (err) {
+      console.error('Failed to restore daily backup:', err);
+      showToast(err instanceof Error ? err.message : 'Không thể khôi phục bản sao lưu', 'error');
+    } finally {
+      setBusy(false);
+      setRestoringSnapshot(null);
     }
   };
 
@@ -98,15 +166,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
 
   const handleClearAll = async () => {
     const promptText = prompt(
-      'CẢNH BÁO: Toàn bộ giao dịch, bài viết blog, Playbook/Setup và file ảnh trong thư mục data/ sẽ bị xóa vĩnh viễn!\n\nNhập chữ "XOA" để xác nhận:'
+      'CẢNH BÁO: Toàn bộ giao dịch, bài viết blog, Playbook/Setup, dòng tiền và file ảnh trong thư mục data/ sẽ bị xóa vĩnh viễn!\n\nNhập chữ "XOA" để xác nhận:'
     );
 
     if (promptText === 'XOA' || promptText === 'xoa') {
       try {
         setBusy(true);
+        await createRecoveryPoint();
         await clearAllDatabase();
         await refreshSetups();
         await onRefreshAll();
+        window.dispatchEvent(new Event('nkgd:data-restored'));
+        await loadDailyBackups();
         showToast('Đã xóa toàn bộ dữ liệu trong thư mục data/ thành công', 'info');
       } catch (err) {
         console.error(err);
@@ -313,7 +384,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
         <div className="border-b border-line pb-3">
           <h3 className="text-sm font-bold text-text tracking-tight">Sao lưu & Khôi phục Dữ liệu</h3>
           <p className="text-xs text-muted mt-0.5">
-            Đóng gói giao dịch, bài viết, Setup, tài khoản, cài đặt và hình ảnh vào một file JSON để lưu trữ hoặc chuyển thiết bị
+            Đóng gói giao dịch, bài viết, Setup, dòng tiền, tài khoản, cài đặt và hình ảnh vào một file JSON để lưu trữ hoặc chuyển thiết bị
           </p>
         </div>
 
@@ -358,6 +429,78 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
             <span>Nạp Dữ liệu Mẫu (Demo)</span>
           </button>
         </div>
+
+        <div className="rounded-xl border border-line bg-bg-soft/50 p-3.5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock3 className="h-4 w-4 text-accent" />
+              <div>
+                <h4 className="text-xs font-bold text-text">Backup tự động trên máy</h4>
+                <p className="text-[10px] text-muted">Giữ 7 backup hằng ngày và 3 điểm khôi phục; bản mới kèm file ảnh.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadDailyBackups()}
+              disabled={backupListLoading || busy}
+              className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[10px] font-semibold text-muted hover:text-text disabled:opacity-50"
+            >
+              <RotateCcw className={`h-3 w-3 ${backupListLoading ? 'animate-spin' : ''}`} />
+              Làm mới
+            </button>
+          </div>
+
+          {backupListError && (
+            <p className="rounded-lg border border-loss/20 bg-loss-soft px-3 py-2 text-[11px] text-loss">
+              {backupListError}
+            </p>
+          )}
+          {!backupListError && backupListLoading && (
+            <p className="py-3 text-center text-[11px] text-muted">Đang tải danh sách backup...</p>
+          )}
+          {!backupListLoading && !backupListError && dailyBackups.length === 0 && (
+            <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-[11px] text-muted">
+              Chưa có backup tự động. Bản đầu tiên được tạo khi dữ liệu được cập nhật.
+            </p>
+          )}
+          {!backupListLoading && !backupListError && dailyBackups.length > 0 && (
+            <div className="space-y-2">
+              {dailyBackups.map((backup) => (
+                <div
+                  key={backup.name}
+                  className="flex flex-col gap-2 rounded-lg border border-line/70 bg-surface px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <strong className="text-xs text-text">{backup.name.replace(/^snapshot-/, '').replace(/\.json$/, '')}</strong>
+                      <span className="text-[10px] text-muted">{formatDateTime(backup.updatedAt)}</span>
+                      <span className="text-[10px] text-muted-2">{(backup.size / 1024).toFixed(0)} KB JSON</span>
+                    </div>
+                    {backup.counts ? (
+                      <p className="mt-1 text-[10px] text-muted">
+                        {backup.counts.trades} lệnh · {backup.counts.blog} bài · {backup.counts.setups} setup · {backup.counts.cashflows} dòng tiền · {backup.counts.images} ảnh
+                        <span className={backup.includesImageFiles ? 'text-profit' : 'text-amber'}>
+                          {backup.includesImageFiles ? ' · Có file ảnh' : ' · Không có file ảnh'}
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[10px] text-loss">File backup bị lỗi hoặc không đọc được.</p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy || !backup.valid}
+                    onClick={() => void handleRestoreSnapshot(backup)}
+                    className="flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-accent-border bg-accent-soft/20 px-3 py-2 text-[10px] font-bold text-accent hover:bg-accent-soft/40 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RotateCcw className={`h-3.5 w-3.5 ${restoringSnapshot === backup.name ? 'animate-spin' : ''}`} />
+                    {restoringSnapshot === backup.name ? 'Đang khôi phục...' : 'Khôi phục'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Danger Zone */}
@@ -383,6 +526,65 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
           Lưu ý: Thao tác này sẽ làm rỗng các file JSON và xóa toàn bộ file ảnh trong thư mục <code className="font-mono text-text">data/uploads/</code>. Hãy chắc chắn đã xuất file sao lưu trước khi thực hiện.
         </p>
       </div>
+
+      <Modal
+        isOpen={!!backupPreview}
+        onClose={() => {
+          if (!busy) {
+            setBackupPreview(null);
+            setBackupFile(null);
+          }
+        }}
+        title="Xem trước bản sao lưu JSON"
+        subtitle={backupFile?.name}
+        maxWidth="2xl"
+      >
+        {backupPreview && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[
+                ['Giao dịch', backupPreview.tradesCount],
+                ['Bài viết', backupPreview.blogCount],
+                ['Setup', backupPreview.setupsCount],
+                ['Nạp/rút', backupPreview.cashflowsCount],
+                ['Tài khoản', backupPreview.accountsCount],
+                ['Symbol tùy chỉnh', backupPreview.customPairsCount],
+                ['Ảnh', backupPreview.imagesCount],
+              ].map(([label, count]) => (
+                <div key={label} className="rounded-lg border border-line bg-bg-soft p-3">
+                  <span className="block text-[10px] uppercase font-bold text-muted">{label}</span>
+                  <strong className="mt-1 block font-mono text-lg text-accent">{count}</strong>
+                </div>
+              ))}
+            </div>
+            <p className="rounded-lg border border-amber/25 bg-amber/10 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+              Khôi phục sẽ thay thế dữ liệu hiện tại bằng nội dung trong file. Hãy xác nhận đúng file trước khi tiếp tục.
+            </p>
+            <div className="flex items-center justify-end gap-3 border-t border-line pt-4">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setBackupPreview(null);
+                  setBackupFile(null);
+                }}
+                className="rounded-lg px-4 py-2 text-xs font-semibold text-muted hover:bg-surface-2 hover:text-text disabled:opacity-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={busy || !backupFile}
+                onClick={() => void handleConfirmImport()}
+                className="flex items-center gap-2 rounded-lg bg-accent px-5 py-2 text-xs font-bold text-bg hover:bg-accent-hover disabled:opacity-50"
+              >
+                <Upload className="h-4 w-4" />
+                {busy ? 'Đang khôi phục...' : 'Khôi phục và ghi đè'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         isOpen={!!brokerPreview}

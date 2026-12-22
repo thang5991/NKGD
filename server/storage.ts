@@ -11,6 +11,8 @@ const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 const BACKUPS_DIR = path.resolve(DATA_DIR, 'backups');
 const AUTH_COOKIE = 'nkgd_session';
 const SESSION_TTL = 12 * 60 * 60 * 1000;
+const DAILY_SNAPSHOT_NAME_PATTERN = /^snapshot-\d{4}-\d{2}-\d{2}\.json$/;
+const SNAPSHOT_NAME_PATTERN = /^(?:snapshot-\d{4}-\d{2}-\d{2}|recovery-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.json$/;
 const sessions = new Map<string, number>();
 const DATA_STORES = new Set(['trades', 'blog', 'images', 'customPairs', 'settings', 'accounts', 'setups', 'cashflows']);
 
@@ -121,14 +123,26 @@ function writeStore(storeName: string, data: any): boolean {
   }
 }
 
-function ensureDailyBackup(): void {
+function ensureDailyBackup(recoveryPoint = false, preserveName?: string): boolean {
+  let snapshotPath = '';
+  let uploadsSnapshotPath = '';
+  let temporarySnapshotPath = '';
+  let temporaryUploadsPath = '';
   try {
     if (!fs.existsSync(BACKUPS_DIR)) {
       fs.mkdirSync(BACKUPS_DIR, { recursive: true });
     }
-    const today = new Date().toISOString().slice(0, 10);
-    const snapshotPath = path.join(BACKUPS_DIR, `snapshot-${today}.json`);
-    if (fs.existsSync(snapshotPath)) return;
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const snapshotName = recoveryPoint
+      ? `recovery-${now.toISOString().replace(/[:.]/g, '-')}.json`
+      : `snapshot-${today}.json`;
+    snapshotPath = path.join(BACKUPS_DIR, snapshotName);
+    uploadsSnapshotPath = path.join(BACKUPS_DIR, `${snapshotName.slice(0, -5)}-uploads`);
+    if (fs.existsSync(snapshotPath) && !recoveryPoint) return true;
+    const suffix = `${process.pid}-${Date.now()}`;
+    temporarySnapshotPath = `${snapshotPath}.tmp-${suffix}`;
+    temporaryUploadsPath = `${uploadsSnapshotPath}.tmp-${suffix}`;
 
     const snapshot: Record<string, unknown> = {
       snapshotDate: today,
@@ -137,18 +151,70 @@ function ensureDailyBackup(): void {
     for (const store of DATA_STORES) {
       snapshot[store] = readStore(store);
     }
-    fs.writeFileSync(snapshotPath, JSON.stringify(snapshot, null, 2), 'utf-8');
+    fs.cpSync(UPLOADS_DIR, temporaryUploadsPath, { recursive: true });
+    fs.writeFileSync(temporarySnapshotPath, JSON.stringify(snapshot, null, 2), 'utf-8');
+    if (fs.existsSync(uploadsSnapshotPath)) fs.rmSync(uploadsSnapshotPath, { recursive: true, force: true });
+    fs.renameSync(temporaryUploadsPath, uploadsSnapshotPath);
+    fs.renameSync(temporarySnapshotPath, snapshotPath);
 
     const files = fs.readdirSync(BACKUPS_DIR)
-      .filter((name) => /^snapshot-\d{4}-\d{2}-\d{2}\.json$/.test(name))
-      .sort()
-      .reverse();
-    for (const oldFile of files.slice(7)) {
+      .filter((name) => recoveryPoint
+        ? name.startsWith('recovery-') && SNAPSHOT_NAME_PATTERN.test(name)
+        : DAILY_SNAPSHOT_NAME_PATTERN.test(name))
+      .map((name) => ({ name, updatedAt: fs.statSync(path.join(BACKUPS_DIR, name)).mtimeMs }))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    const limit = recoveryPoint ? 3 : 7;
+    const preservedBackupExists = recoveryPoint && files.some(({ name }) => name === preserveName);
+    const candidates = files.filter(({ name }) => name !== preserveName);
+    const keepCount = limit - (preservedBackupExists ? 1 : 0);
+    for (const { name: oldFile } of candidates.slice(keepCount)) {
       fs.unlinkSync(path.join(BACKUPS_DIR, oldFile));
+      const oldUploadsSnapshot = path.join(BACKUPS_DIR, `${oldFile.slice(0, -5)}-uploads`);
+      if (fs.existsSync(oldUploadsSnapshot)) {
+        fs.rmSync(oldUploadsSnapshot, { recursive: true, force: true });
+      }
     }
+    return true;
   } catch (err) {
     console.error('Error creating daily backup snapshot:', err);
+    if (temporarySnapshotPath && fs.existsSync(temporarySnapshotPath)) fs.rmSync(temporarySnapshotPath, { force: true });
+    if (temporaryUploadsPath && fs.existsSync(temporaryUploadsPath)) {
+      fs.rmSync(temporaryUploadsPath, { recursive: true, force: true });
+    }
+    if (snapshotPath && !fs.existsSync(snapshotPath) && uploadsSnapshotPath && fs.existsSync(uploadsSnapshotPath)) {
+      fs.rmSync(uploadsSnapshotPath, { recursive: true, force: true });
+    }
+    return false;
   }
+}
+
+function getSnapshotCounts(snapshot: Record<string, unknown>) {
+  const count = (store: string) => Array.isArray(snapshot[store]) ? (snapshot[store] as unknown[]).length : 0;
+  return {
+    trades: count('trades'),
+    blog: count('blog'),
+    setups: count('setups'),
+    cashflows: count('cashflows'),
+    accounts: count('accounts'),
+    customPairs: count('customPairs'),
+    images: count('images'),
+  };
+}
+
+function isBackupSnapshot(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const snapshot = value as Record<string, unknown>;
+  if (!Array.isArray(snapshot.trades) || !Array.isArray(snapshot.blog)) return false;
+  for (const store of DATA_STORES) {
+    const data = snapshot[store];
+    if (data === undefined) continue;
+    if (store === 'settings') {
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+    } else if (!Array.isArray(data)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 interface FxRateRecord {
@@ -782,17 +848,138 @@ export function handleApiRequest(req: IncomingMessage, res: ServerResponse): boo
         return true;
       }
       const files = fs.readdirSync(BACKUPS_DIR)
-        .filter((name) => /^snapshot-\d{4}-\d{2}-\d{2}\.json$/.test(name))
-        .sort()
-        .reverse()
+        .filter((name) => SNAPSHOT_NAME_PATTERN.test(name))
         .map((name) => {
-          const stat = fs.statSync(path.join(BACKUPS_DIR, name));
-          return { name, size: stat.size, updatedAt: stat.mtime.toISOString() };
-        });
+          const snapshotPath = path.join(BACKUPS_DIR, name);
+          const stat = fs.statSync(snapshotPath);
+          try {
+            const parsed: unknown = JSON.parse(fs.readFileSync(snapshotPath, 'utf-8'));
+            if (!isBackupSnapshot(parsed)) {
+              throw new Error('Invalid snapshot data');
+            }
+            const snapshot = parsed;
+            return {
+              name,
+              size: stat.size,
+              updatedAt: stat.mtime.toISOString(),
+              counts: getSnapshotCounts(snapshot),
+              includesImageFiles: fs.existsSync(path.join(BACKUPS_DIR, `${name.slice(0, -5)}-uploads`)),
+              valid: true,
+            };
+          } catch (error) {
+            console.error(`Error reading backup snapshot ${name}:`, error);
+            return {
+              name,
+              size: stat.size,
+              updatedAt: stat.mtime.toISOString(),
+              counts: null,
+              includesImageFiles: false,
+              valid: false,
+            };
+          }
+        })
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       jsonResponse(res, 200, files);
     } catch (e) {
       jsonResponse(res, 500, { error: String(e) });
     }
+    return true;
+  }
+
+  if (pathname === '/api/backups/snapshot' && method === 'POST') {
+    void readJsonBody(req).then(() => {
+      if (!ensureDailyBackup(true)) {
+        return jsonResponse(res, 500, { error: 'Không thể tạo điểm khôi phục' });
+      }
+      jsonResponse(res, 200, { success: true });
+    }).catch((error) => jsonResponse(res, 400, { error: error instanceof Error ? error.message : String(error) }));
+    return true;
+  }
+
+  if (pathname === '/api/backups/restore' && method === 'POST') {
+    void readJsonBody(req).then(({ name }) => {
+      if (typeof name !== 'string' || !SNAPSHOT_NAME_PATTERN.test(name) || path.basename(name) !== name) {
+        return jsonResponse(res, 400, { error: 'Tên bản sao lưu không hợp lệ' });
+      }
+
+      const snapshotPath = path.join(BACKUPS_DIR, name);
+      if (!fs.existsSync(snapshotPath)) {
+        return jsonResponse(res, 404, { error: 'Không tìm thấy bản sao lưu' });
+      }
+
+      let snapshot: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(fs.readFileSync(snapshotPath, 'utf-8'));
+        if (!isBackupSnapshot(parsed)) {
+          return jsonResponse(res, 422, { error: 'Nội dung bản sao lưu không hợp lệ' });
+        }
+        snapshot = parsed;
+      } catch {
+        return jsonResponse(res, 422, { error: 'Không thể đọc file bản sao lưu' });
+      }
+
+      const storesToRestore = new Map<string, unknown>();
+      for (const store of DATA_STORES) {
+        const value = snapshot[store];
+        if (store === 'settings') {
+          if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value))) {
+            return jsonResponse(res, 422, { error: 'Thiết lập trong bản sao lưu không hợp lệ' });
+          }
+          storesToRestore.set(store, value ?? {});
+        } else {
+          if (value !== undefined && !Array.isArray(value)) {
+            return jsonResponse(res, 422, { error: `Dữ liệu ${store} trong bản sao lưu không hợp lệ` });
+          }
+          storesToRestore.set(store, value ?? []);
+        }
+      }
+
+      if (!ensureDailyBackup(true, name)) {
+        return jsonResponse(res, 500, { error: 'Không tạo được điểm khôi phục trước khi phục hồi' });
+      }
+
+      let temporaryUploadsPath = '';
+      try {
+        const snapshotUploadsPath = path.join(BACKUPS_DIR, `${name.slice(0, -5)}-uploads`);
+        const includesImageFiles = fs.existsSync(snapshotUploadsPath);
+        temporaryUploadsPath = path.join(DATA_DIR, `uploads-restore-${process.pid}-${Date.now()}`);
+        if (includesImageFiles) {
+          fs.cpSync(snapshotUploadsPath, temporaryUploadsPath, { recursive: true });
+        }
+
+        for (const [store, value] of storesToRestore) {
+          fs.writeFileSync(getFilePath(store), JSON.stringify(value, null, 2), 'utf-8');
+        }
+
+        if (includesImageFiles) {
+          const previousUploadsPath = `${UPLOADS_DIR}.restore-${process.pid}-${Date.now()}`;
+          fs.renameSync(UPLOADS_DIR, previousUploadsPath);
+          try {
+            fs.renameSync(temporaryUploadsPath, UPLOADS_DIR);
+            temporaryUploadsPath = '';
+            fs.rmSync(previousUploadsPath, { recursive: true, force: true });
+          } catch (error) {
+            if (!fs.existsSync(UPLOADS_DIR) && fs.existsSync(previousUploadsPath)) {
+              fs.renameSync(previousUploadsPath, UPLOADS_DIR);
+            }
+            throw error;
+          }
+        }
+
+        const restoredSnapshot = Object.fromEntries(storesToRestore) as Record<string, unknown>;
+        jsonResponse(res, 200, {
+          success: true,
+          counts: getSnapshotCounts(restoredSnapshot),
+          includesImageFiles,
+        });
+      } catch (error) {
+        if (temporaryUploadsPath && fs.existsSync(temporaryUploadsPath)) {
+          fs.rmSync(temporaryUploadsPath, { recursive: true, force: true });
+        }
+        console.error(`Error restoring backup snapshot ${name}:`, error);
+        jsonResponse(res, 500, { error: 'Không thể phục hồi bản sao lưu' });
+      }
+    }).catch((error) => jsonResponse(res, 400, { error: error instanceof Error ? error.message : String(error) }));
     return true;
   }
 

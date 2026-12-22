@@ -22,12 +22,12 @@ interface BlogViewProps {
   loadImages: (refs: string[]) => Promise<ImageRecord[]>;
 }
 
-const TYPE_CONFIG: Record<BlogType, { label: string; color: string; bg: string }> = {
-  journal: { label: 'Nhật ký (Journal)', color: 'text-blue-400', bg: 'bg-blue-950/40 border-blue-800/50' },
-  analysis: { label: 'Phân tích (Analysis)', color: 'text-emerald-400', bg: 'bg-emerald-950/40 border-emerald-800/50' },
-  strategy: { label: 'Chiến lược (Strategy)', color: 'text-amber-400', bg: 'bg-amber-950/40 border-amber-800/50' },
-  lesson: { label: 'Bài học (Lesson)', color: 'text-purple-400', bg: 'bg-purple-950/40 border-purple-800/50' },
-  blog: { label: 'Blog tự do', color: 'text-pink-400', bg: 'bg-pink-950/40 border-pink-800/50' },
+const TYPE_LABELS: Record<BlogType, string> = {
+  journal: 'Nhật ký',
+  analysis: 'Phân tích',
+  strategy: 'Chiến lược',
+  lesson: 'Bài học',
+  blog: 'Blog tự do',
 };
 
 export const BlogView: React.FC<BlogViewProps> = ({
@@ -48,7 +48,7 @@ export const BlogView: React.FC<BlogViewProps> = ({
     }
   }, [post, loadImages]);
 
-  const typeInfo = TYPE_CONFIG[post.type] || TYPE_CONFIG.journal;
+  const typeLabel = TYPE_LABELS[post.type] || TYPE_LABELS.journal;
 
   // Word count & Read time
   const wordCount = React.useMemo(() => {
@@ -64,8 +64,8 @@ export const BlogView: React.FC<BlogViewProps> = ({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-line pb-4">
         {/* Type pill & Metadata */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${typeInfo.bg} ${typeInfo.color}`}>
-            {typeInfo.label}
+          <span className="inline-flex items-center rounded-md bg-accent-soft/30 px-2 py-1 text-[10px] font-semibold tracking-wide text-accent">
+            {typeLabel}
           </span>
 
           <div className="flex items-center gap-1.5 text-xs text-muted font-medium ml-1">
@@ -119,8 +119,8 @@ export const BlogView: React.FC<BlogViewProps> = ({
       </div>
 
       {/* Title & Tags */}
-      <div className="space-y-3">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-text tracking-tight leading-tight">
+      <div className="mx-auto w-full max-w-3xl space-y-3">
+        <h1 className="text-xl sm:text-2xl font-bold text-text tracking-tight leading-tight">
           {post.title}
         </h1>
 
@@ -140,7 +140,7 @@ export const BlogView: React.FC<BlogViewProps> = ({
       </div>
 
       {/* Main Formatted Article Body */}
-      <div className="pt-2 border-t border-line/60">
+      <div className="pt-5 border-t border-line/60">
         <MarkdownRenderer content={post.content} />
       </div>
 
