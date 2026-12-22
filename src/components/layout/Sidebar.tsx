@@ -64,7 +64,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
-        className={`fixed md:sticky top-0 left-0 z-40 h-screen w-64 bg-bg-soft border-r border-line flex flex-col justify-between p-4 transition-transform duration-200 ease-in-out ${
+        className={`glass-sidebar fixed md:sticky top-0 left-0 z-40 h-screen w-64 bg-bg-soft border-r border-line flex flex-col justify-between p-4 transition-transform duration-200 ease-in-out ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >

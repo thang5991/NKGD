@@ -35,16 +35,16 @@
   --line-strong: 188 198 179;
   --text: 24 30 22;
   --muted: 91 101 85;
-  --muted-2: 116 126 109;
-  --accent: 113 166 34;
-  --accent-hover: 98 146 29;
+  --muted-2: 98 108 92;
+  --accent: 77 116 22;
+  --accent-hover: 66 103 20;
   --accent-soft: 229 242 207;
   --accent-border: 169 199 123;
-  --profit: 20 139 83;
+  --profit: 14 110 60;
   --profit-soft: 224 244 233;
-  --loss: 210 55 50;
+  --loss: 185 42 37;
   --loss-soft: 252 232 230;
-  --amber: 169 119 16;
+  --amber: 138 90 8;
   color-scheme: light;
 }
 
@@ -53,14 +53,20 @@
 }
 
 html {
+  min-height: 100%;
   background-color: rgb(var(--bg));
 }
 
 body {
+  min-height: 100vh;
   margin: 0;
   color: rgb(var(--text));
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: rgb(var(--bg));
+  background:
+    radial-gradient(ellipse at 12% 0%, rgb(var(--accent) / 0.11), transparent 38rem),
+    radial-gradient(ellipse at 88% 24%, rgba(84, 150, 255, 0.08), transparent 38rem),
+    radial-gradient(ellipse at 54% 100%, rgba(156, 88, 220, 0.045), transparent 36rem),
+    rgb(var(--bg));
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
@@ -105,4 +111,129 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .market-ticker-track { animation: none; }
+}
+
+.app-shell {
+  background-color: transparent;
+}
+
+.auth-ambient {
+  background:
+    radial-gradient(ellipse 38rem 28rem at 18% 20%, rgba(148, 235, 84, 0.3), transparent 72%),
+    radial-gradient(ellipse 34rem 28rem at 82% 28%, rgba(76, 158, 255, 0.28), transparent 70%),
+    radial-gradient(ellipse 36rem 30rem at 50% 88%, rgba(171, 83, 222, 0.2), transparent 72%);
+}
+
+.auth-glass-card {
+  border-radius: 1.5rem;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.glass-sidebar {
+  background: rgb(var(--bg-soft) / 0.78);
+  border-right-color: rgb(var(--text) / 0.09);
+  -webkit-backdrop-filter: blur(28px) saturate(155%);
+  backdrop-filter: blur(28px) saturate(155%);
+}
+
+.glass-header {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgb(var(--text) / 0.1);
+  border-radius: 1rem;
+  padding: 0.75rem 1rem;
+  background: linear-gradient(135deg, rgb(var(--surface) / 0.78), rgb(var(--surface-2) / 0.48));
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
+  backdrop-filter: blur(24px) saturate(165%);
+}
+
+.glass-ticker {
+  background: rgb(var(--surface) / 0.58);
+  border-color: rgb(var(--text) / 0.1);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+}
+
+[class~="border"][class*="rounded-"]:is(
+  [class~="border-line"],
+  [class~="border-line/40"],
+  [class~="border-line/50"],
+  [class~="border-line/60"],
+  [class~="border-line/70"]
+):not(.rmu-glass) {
+  border-color: rgb(var(--line) / 0.62);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 12px 30px rgba(0, 0, 0, 0.055);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  backdrop-filter: blur(16px) saturate(145%);
+}
+
+.bg-surface[class~="border"]:not(.rmu-glass),
+.bg-surface-2[class~="border"]:not(.rmu-glass),
+.bg-bg-soft[class~="border"]:not(.rmu-glass):not(.glass-ticker) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 12px 30px rgba(0, 0, 0, 0.055);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  backdrop-filter: blur(16px) saturate(145%);
+}
+
+.bg-surface[class~="border"]:not(.rmu-glass) {
+  background-color: rgb(var(--surface) / 0.68);
+}
+
+.bg-surface-2[class~="border"]:not(.rmu-glass) {
+  background-color: rgb(var(--surface-2) / 0.76);
+}
+
+.bg-bg-soft[class~="border"]:not(.rmu-glass):not(.glass-ticker) {
+  background-color: rgb(var(--bg-soft) / 0.72);
+}
+
+:root[data-theme='light'] body {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgb(var(--accent) / 0.11), transparent 38rem),
+    radial-gradient(ellipse at 88% 24%, rgba(98, 150, 220, 0.09), transparent 38rem),
+    radial-gradient(ellipse at 54% 100%, rgba(162, 91, 207, 0.05), transparent 36rem),
+    rgb(var(--bg));
+}
+
+:root[data-theme='light'] .glass-sidebar {
+  background: rgb(var(--bg-soft) / 0.78);
+  border-right-color: rgb(var(--text) / 0.1);
+}
+
+:root[data-theme='light'] .glass-header {
+  box-shadow: 0 12px 36px rgba(38, 52, 30, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+}
+
+:root[data-theme='light'] .auth-ambient {
+  background:
+    radial-gradient(ellipse 38rem 28rem at 18% 20%, rgba(132, 203, 54, 0.22), transparent 72%),
+    radial-gradient(ellipse 34rem 28rem at 82% 28%, rgba(75, 145, 231, 0.19), transparent 70%),
+    radial-gradient(ellipse 36rem 30rem at 50% 88%, rgba(162, 91, 207, 0.14), transparent 72%);
+}
+
+@media (max-width: 639px) {
+  .glass-header {
+    padding-inline: 0.65rem;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass-sidebar,
+  .glass-header,
+  .glass-ticker,
+  [class~="border"][class*="rounded-"]:is(
+    [class~="border-line"],
+    [class~="border-line/40"],
+    [class~="border-line/50"],
+    [class~="border-line/60"],
+    [class~="border-line/70"]
+  ):not(.rmu-glass),
+  .bg-surface[class~="border"]:not(.rmu-glass),
+  .bg-surface-2[class~="border"]:not(.rmu-glass),
+  .bg-bg-soft[class~="border"]:not(.rmu-glass):not(.glass-ticker) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: rgb(var(--surface));
+  }
 }

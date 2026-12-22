@@ -368,7 +368,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
             type="button"
             disabled={busy}
             onClick={handleClearAll}
-            className="flex items-center gap-1.5 bg-loss-soft hover:bg-loss text-loss hover:text-white border border-loss/30 font-bold py-2 px-4 rounded-lg text-xs transition-all disabled:opacity-50"
+            className="flex items-center gap-1.5 bg-loss-soft hover:bg-loss text-loss hover:text-bg border border-loss/30 font-bold py-2 px-4 rounded-lg text-xs transition-all disabled:opacity-50"
           >
             <Trash2 className="w-4 h-4" />
             <span>Xóa Toàn bộ Dữ liệu</span>

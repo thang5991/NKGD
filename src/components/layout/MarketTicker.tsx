@@ -59,7 +59,7 @@ export const MarketTicker: React.FC = () => {
   );
 
   return (
-    <div className="mb-2 flex h-8 items-center overflow-hidden rounded-lg border border-line bg-bg-soft text-[10px] text-muted shadow-sm" aria-label="Thông tin thị trường">
+    <div className="glass-ticker mb-2 flex h-8 items-center overflow-hidden rounded-lg border border-line bg-bg-soft text-[10px] text-muted shadow-sm" aria-label="Thông tin thị trường">
       <div className="z-10 flex h-full shrink-0 items-center gap-1.5 border-r border-line bg-surface px-2.5 font-bold uppercase tracking-wider text-accent">
         <Activity className="h-3.5 w-3.5" /> Market
       </div>

@@ -115,7 +115,7 @@ export const MainLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-bg text-text">
+    <div className="app-shell flex min-h-screen bg-bg text-text">
       {/* Sidebar */}
       <Sidebar
         activeView={activeView}

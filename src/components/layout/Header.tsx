@@ -64,7 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="mb-4 flex items-center justify-between gap-2 border-b border-line/60 py-3 sm:mb-6 sm:gap-3 sm:py-4">
+    <header className="glass-header mb-4 flex items-center justify-between gap-2 border-b border-line/60 py-3 sm:mb-6 sm:gap-3 sm:py-4">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button
           onClick={onOpenMobileNav}

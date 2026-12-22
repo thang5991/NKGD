@@ -635,7 +635,7 @@ export const BlogEditor: React.FC<BlogEditorProps> = ({
                     e.stopPropagation();
                     removeExistingImage(img.id);
                   }}
-                  className="absolute top-1 right-1 p-1 rounded bg-black/80 text-loss hover:text-white transition-colors"
+                  className="absolute top-1 right-1 p-1 rounded bg-surface/90 text-loss backdrop-blur-sm hover:text-text transition-colors"
                   title="Xóa ảnh này"
                 >
                   <X className="w-3 h-3" />

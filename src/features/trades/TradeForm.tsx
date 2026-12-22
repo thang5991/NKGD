@@ -696,7 +696,7 @@ export const TradeForm: React.FC<TradeFormProps> = ({
                     }`}
                   >
                     <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${
-                      violated ? 'bg-loss text-white' : 'bg-profit-soft text-profit'
+                      violated ? 'bg-loss text-bg' : 'bg-profit-soft text-profit'
                     }`}>
                       {violated ? <ShieldAlert className="h-3 w-3" /> : <Check className="h-3 w-3" />}
                     </span>
@@ -763,7 +763,7 @@ export const TradeForm: React.FC<TradeFormProps> = ({
               <button
                 type="button"
                 onClick={() => removeExistingImage(img.id)}
-                className="absolute top-1 right-1 p-1 rounded bg-black/80 text-loss hover:text-white transition-colors"
+                className="absolute top-1 right-1 p-1 rounded bg-surface/90 text-loss backdrop-blur-sm hover:text-text transition-colors"
                 title="Xóa ảnh này"
               >
                 <X className="w-3 h-3" />
@@ -778,7 +778,7 @@ export const TradeForm: React.FC<TradeFormProps> = ({
               <button
                 type="button"
                 onClick={() => removeNewImage(idx)}
-                className="absolute top-1 right-1 p-1 rounded bg-black/80 text-loss hover:text-white transition-colors"
+                className="absolute top-1 right-1 p-1 rounded bg-surface/90 text-loss backdrop-blur-sm hover:text-text transition-colors"
                 title="Xóa ảnh này"
               >
                 <X className="w-3 h-3" />
