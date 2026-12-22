@@ -7,6 +7,7 @@ import { ImageRecord } from '../types/trade';
 import { BackupPayload } from '../types/database';
 import { blobToDataUrl, dataUrlToBlob, getImageById, saveImage } from '../db/imageRepository';
 import { getAllAccounts, saveAccount } from '../db/accountRepository';
+import { getAllSetups, saveSetup } from '../db/playbookRepository';
 
 export async function exportBackup(): Promise<void> {
   const trades = await getAllTrades();
@@ -14,6 +15,7 @@ export async function exportBackup(): Promise<void> {
   const customPairs = await getAllCustomPairs();
   const settings = await getSettings();
   const accounts = await getAllAccounts();
+  const setups = await getAllSetups();
   const rawImages = await dbGetAll<ImageRecord>(STORES.images);
 
   const imagesExport: BackupPayload['images'] = [];
@@ -37,11 +39,12 @@ export async function exportBackup(): Promise<void> {
   }
 
   const payload: BackupPayload = {
-    version: '2.1',
+    version: '2.2',
     exportedAt: new Date().toISOString(),
     trades,
     blog,
     customPairs,
+    setups,
     accounts,
     settings,
     images: imagesExport,
@@ -56,7 +59,7 @@ export async function exportBackup(): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
-export async function importBackup(file: File): Promise<{ tradesCount: number; blogCount: number }> {
+export async function importBackup(file: File): Promise<{ tradesCount: number; blogCount: number; setupsCount: number }> {
   const text = await file.text();
   const data = JSON.parse(text);
 
@@ -70,9 +73,11 @@ export async function importBackup(file: File): Promise<{ tradesCount: number; b
   await dbClear(STORES.images);
   await dbClear(STORES.customPairs);
   await dbClear(STORES.accounts);
+  await dbClear(STORES.setups);
 
   let tradesCount = 0;
   let blogCount = 0;
+  let setupsCount = 0;
 
   // Restore Trades (support array or BackupPayload format)
   const tradesList = Array.isArray(data) ? data : data.trades || [];
@@ -115,6 +120,26 @@ export async function importBackup(file: File): Promise<{ tradesCount: number; b
     }
   }
 
+  if (Array.isArray(data.setups)) {
+    for (const setup of data.setups) {
+      if (typeof setup?.id === 'string' && typeof setup?.name === 'string' && setup.name.trim()) {
+        const now = new Date().toISOString();
+        await saveSetup({
+          id: setup.id,
+          name: setup.name,
+          description: setup.description || '',
+          timeframes: setup.timeframes || '',
+          checklist: Array.isArray(setup.checklist)
+            ? setup.checklist.filter((item: unknown): item is string => typeof item === 'string')
+            : [],
+          createdAt: typeof setup.createdAt === 'string' ? setup.createdAt : now,
+          updatedAt: typeof setup.updatedAt === 'string' ? setup.updatedAt : now,
+        });
+        setupsCount++;
+      }
+    }
+  }
+
   // Restore Settings
   if (data.settings) {
     await saveSettings(data.settings);
@@ -138,7 +163,7 @@ export async function importBackup(file: File): Promise<{ tradesCount: number; b
     }
   }
 
-  return { tradesCount, blogCount };
+  return { tradesCount, blogCount, setupsCount };
 }
 
 export async function clearAllDatabase(): Promise<void> {
@@ -147,4 +172,5 @@ export async function clearAllDatabase(): Promise<void> {
   await dbClear(STORES.images);
   await dbClear(STORES.customPairs);
   await dbClear(STORES.accounts);
+  await dbClear(STORES.setups);
 }

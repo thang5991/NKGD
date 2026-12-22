@@ -9,6 +9,7 @@ import { AccountManager } from './AccountManager';
 import { PlaybookManager } from './PlaybookManager';
 import { CashflowLedger } from './CashflowLedger';
 import { useAccounts } from '../../hooks/useAccounts';
+import { usePlaybook } from '../../hooks/usePlaybook';
 import {
   Download,
   Upload,
@@ -32,6 +33,7 @@ interface SettingsPageProps {
 export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
   const { showToast } = useToast();
   const { activeAccount } = useAccounts();
+  const { refreshSetups } = usePlaybook();
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mt5InputRef = useRef<HTMLInputElement>(null);
@@ -64,8 +66,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
       setBusy(true);
       const result = await importBackup(file);
       await onRefreshAll();
+      await refreshSetups();
       showToast(
-        `Đã nhập thành công ${result.tradesCount} giao dịch và ${result.blogCount} bài viết vào ổ cứng!`,
+        `Đã nhập ${result.tradesCount} giao dịch, ${result.blogCount} bài viết và ${result.setupsCount} Setup!`,
         'success'
       );
     } catch (err) {
@@ -95,13 +98,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
 
   const handleClearAll = async () => {
     const promptText = prompt(
-      'CẢNH BÁO: Toàn bộ giao dịch, bài viết blog, file ảnh trong thư mục data/ sẽ bị xóa vĩnh viễn!\n\nNhập chữ "XOA" để xác nhận:'
+      'CẢNH BÁO: Toàn bộ giao dịch, bài viết blog, Playbook/Setup và file ảnh trong thư mục data/ sẽ bị xóa vĩnh viễn!\n\nNhập chữ "XOA" để xác nhận:'
     );
 
     if (promptText === 'XOA' || promptText === 'xoa') {
       try {
         setBusy(true);
         await clearAllDatabase();
+        await refreshSetups();
         await onRefreshAll();
         showToast('Đã xóa toàn bộ dữ liệu trong thư mục data/ thành công', 'info');
       } catch (err) {
@@ -309,7 +313,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onRefreshAll }) => {
         <div className="border-b border-line pb-3">
           <h3 className="text-sm font-bold text-text tracking-tight">Sao lưu & Khôi phục Dữ liệu</h3>
           <p className="text-xs text-muted mt-0.5">
-            Đóng gói toàn bộ giao dịch, bài viết và hình ảnh vào 1 file JSON độc lập để chia sẻ, cất giữ hoặc chuyển sang thiết bị khác
+            Đóng gói giao dịch, bài viết, Setup, tài khoản, cài đặt và hình ảnh vào một file JSON để lưu trữ hoặc chuyển thiết bị
           </p>
         </div>
 

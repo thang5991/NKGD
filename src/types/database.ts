@@ -2,6 +2,7 @@ import { Trade } from './trade';
 import { BlogPost } from './blog';
 import { CustomPair } from './pair';
 import { TradingAccount } from './account';
+import { PlaybookSetup } from './playbook';
 
 export interface AppSettings {
   accountBalance: number;
@@ -17,6 +18,7 @@ export interface BackupPayload {
   trades: Trade[];
   blog: BlogPost[];
   customPairs: CustomPair[];
+  setups?: PlaybookSetup[];
   accounts?: TradingAccount[];
   settings?: Partial<AppSettings>;
   images: Array<{
